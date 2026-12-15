@@ -39,10 +39,6 @@ Needs an Apple Silicon Mac, macOS 14+ and Xcode. Containers also need
   Eject Installer (Linux), Recreate Container.
 - **Guest shuts down:** the app instance quits, like closing an app.
 
-Machines made by Burrow (Terrarium's earlier name), `.burrowvm` and
-`.burrowctr`, still open in Terrarium. Rename the extension to `.terrarium` /
-`.terrariumctr` in Finder whenever you like; the contents are the same.
-
 ## Bundle layout
 
     config.json      cpus, memory, display, shared folders, image, ports…
