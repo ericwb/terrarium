@@ -21,10 +21,14 @@ Needs an Apple Silicon Mac, macOS 14+ and Xcode. Containers also need
 
 ## Using it
 
-- **New machine:** open Burrow.app (or press ⌘N) and pick Linux (with an ARM64
-  installer `.iso`), macOS (downloads the latest restore image, or use your own
-  `.ipsw`) or Container (any OCI image, e.g. `ubuntu:latest`). Save the file
-  wherever you like; `~/Machines` is the default.
+- **New VM from an installer:** open an ARM64 Linux `.iso` (or a macOS
+  `.ipsw`) with Burrow. Choose File ▸ Open With ▸ Burrow, or make Burrow the
+  default with Get Info ▸ Open with ▸ Change All, and then a plain
+  double-click works. A short wizard asks for name, CPUs, memory and disk,
+  saves a `.burrowvm`, and boots the installer. When the installer restarts,
+  Burrow ejects it and boots the installed system from the disk.
+- **Other new machines:** open Burrow.app (or press ⌘N) for containers, or to
+  pick an installer by hand.
 - **Start:** double-click the file. Each running machine is its own app
   instance, with its own Dock icon, ⌘-Tab entry and menu bar.
 - **Close the window:** the machine keeps running in the Dock. Click the Dock

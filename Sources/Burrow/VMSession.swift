@@ -177,8 +177,39 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     nonisolated func guestDidStop(_ virtualMachine: VZVirtualMachine) {
         Task { @MainActor in
             self.state = .stopped
-            if !self.quitting { self.onFinished?(false) }
+            if self.quitting { return }
+            if self.finishInstallIfNeeded() { return }
+            self.onFinished?(false)
         }
+    }
+
+    /// Virtualization has no warm reset: a guest "reboot" arrives as a stop.
+    /// If that happens while the Linux installer is attached and the disk now
+    /// holds a partition table, the install is done: eject the installer and
+    /// boot from the disk, in the same window.
+    private func finishInstallIfNeeded() -> Bool {
+        guard bundle.config.kind == .linux, bundle.config.installMedia != nil, diskIsPartitioned() else { return false }
+        bundle.config.installMedia = nil
+        try? bundle.save()
+        showProgress("Installation finished. Starting from the disk…")
+        Task {
+            do {
+                try await Task.sleep(nanoseconds: 600_000_000)
+                try await makeVM().start()
+                showScreen()
+            } catch { fail(error) }
+        }
+        return true
+    }
+
+    /// True when the disk has an MBR or GPT header, i.e. something installed onto it.
+    private func diskIsPartitioned() -> Bool {
+        guard let h = try? FileHandle(forReadingFrom: bundle.diskURL) else { return false }
+        defer { try? h.close() }
+        guard let d = try? h.read(upToCount: 1024), d.count == 1024 else { return false }
+        let gpt = d[512..<520].elementsEqual("EFI PART".utf8)
+        let mbr = d[510] == 0x55 && d[511] == 0xAA
+        return gpt || mbr
     }
 
     nonisolated func virtualMachine(_ virtualMachine: VZVirtualMachine, didStopWithError error: Error) {
@@ -251,15 +282,32 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             },
             .separator(),
         ]
-        if bundle.config.kind == .linux, bundle.config.installMedia != nil {
-            items.append(NSMenuItem(title: "Eject Installer (next boot)") { [weak self] in
-                guard let self else { return }
-                self.bundle.config.installMedia = nil
-                try? self.bundle.save()
-            })
+        if bundle.config.kind == .linux {
+            if bundle.config.installMedia != nil {
+                items.append(NSMenuItem(title: "Eject Installer (next boot)") { [weak self] in
+                    guard let self else { return }
+                    self.bundle.config.installMedia = nil
+                    try? self.bundle.save()
+                })
+            } else {
+                items.append(NSMenuItem(title: "Attach Installer… (next boot)") { [weak self] in
+                    self?.chooseInstaller()
+                })
+            }
         }
         items.append(NSMenuItem(title: "Share Folder…") { [weak self] in self?.chooseSharedFolder() })
         return items
+    }
+
+    private func chooseInstaller() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.init("public.iso-image")!]
+        panel.message = "The installer is attached from the machine's next boot."
+        panel.beginSheetModal(for: window) { r in
+            guard r == .OK, let url = panel.url else { return }
+            self.bundle.config.installMedia = url.path
+            try? self.bundle.save()
+        }
     }
 
     private func chooseSharedFolder() {

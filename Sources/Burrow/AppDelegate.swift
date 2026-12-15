@@ -36,6 +36,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func open(_ url: URL) {
         handledOpen = true
+        // An installer opened from Finder starts the new-VM wizard.
+        if ["iso", "ipsw"].contains(url.pathExtension.lowercased()) {
+            showCreator(installer: url)
+            return
+        }
         let bundle: MachineBundle
         do { bundle = try MachineBundle(url: url) } catch {
             NSAlert(error: error).runModal()
@@ -88,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if session == nil && creator == nil { NSApp.terminate(nil) }
     }
 
-    func showCreator() {
+    func showCreator(installer: URL? = nil) {
         if creator == nil {
             creator = NewMachineWindowController { [weak self] url in
                 self?.creator = nil
@@ -97,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.creator = nil
             }
         }
+        if let installer { creator?.prefill(installer: installer) }
         creator?.showWindow(nil)
         NSApp.activate()
     }

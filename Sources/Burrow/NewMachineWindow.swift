@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
     private let onCreated: (URL) -> Void
     private let onCancel: () -> Void
+    private let model = NewMachineModel()
 
     init(onCreated: @escaping (URL) -> Void, onCancel: @escaping () -> Void) {
         self.onCreated = onCreated
@@ -18,7 +19,7 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
-        let model = NewMachineModel()
+        let model = self.model
         window.contentView = NSHostingView(rootView: NewMachineView(model: model,
             create: { [weak self] in self?.create(model) },
             cancel: { [weak self] in self?.close() }))
@@ -26,6 +27,12 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Start from an installer the user opened in Finder (.iso or .ipsw).
+    func prefill(installer url: URL) {
+        model.prefill(installer: url)
+        window?.title = "New Virtual Machine"
+    }
 
     func windowWillClose(_ notification: Notification) { onCancel() }
 
@@ -73,6 +80,43 @@ final class NewMachineModel: ObservableObject {
     @Published var command = ""
     @Published var ports = ""
     @Published var shareHome = false
+    /// Set when the wizard was opened from an installer file in Finder.
+    @Published var fromInstaller = false
+
+    func prefill(installer url: URL) {
+        let isMac = url.pathExtension.lowercased() == "ipsw"
+        kind = isMac ? .macOS : .linux
+        installMedia = url          // after `kind`, whose didSet clears it
+        fromInstaller = true
+        name = isMac ? Self.macName(url) : Self.linuxName(url)
+        if isMac { memoryGiB = max(memoryGiB, 8); diskGiB = max(diskGiB, 80) }
+    }
+
+    /// "ubuntu-24.04.1-live-server-arm64.iso" → "Ubuntu 24.04.1 Server"
+    static func linuxName(_ url: URL) -> String {
+        let noise: Set<String> = ["aarch64", "arm64", "arm", "amd64", "x86", "64", "x86_64", "x64", "i386", "i686",
+                                  "live", "dvd", "dvd1", "netinst", "install", "installer", "iso", "boot", "efi"]
+        let words = url.deletingPathExtension().lastPathComponent
+            .split(whereSeparator: { "-_ ".contains($0) })
+            .map(String.init)
+            .filter { !noise.contains($0.lowercased()) }
+        let name = words.map { w in w.prefix(1).uppercased() + w.dropFirst() }.joined(separator: " ")
+        return name.isEmpty ? "Linux" : name
+    }
+
+    /// "UniversalMac_15.2_24C101_Restore.ipsw" → "macOS 15.2"
+    static func macName(_ url: URL) -> String {
+        let n = url.lastPathComponent
+        if let r = n.range(of: #"\d+\.\d+(\.\d+)?"#, options: .regularExpression) { return "macOS \(n[r])" }
+        return "macOS"
+    }
+
+    /// Intel installers won't boot under Apple Silicon virtualization.
+    var architectureWarning: String? {
+        guard kind == .linux, let n = installMedia?.lastPathComponent.lowercased() else { return nil }
+        let intel = ["x86_64", "amd64", "x64", "i386", "i686"].contains { n.contains($0) }
+        return intel ? "This looks like an Intel (x86_64) installer. Burrow runs ARM64 systems — look for an “arm64” or “aarch64” download." : nil
+    }
 
     private let defaultNames = ["Linux", "macOS", "Container", "ubuntu"]
     private var defaultName: String {
@@ -117,6 +161,21 @@ struct NewMachineView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if model.fromInstaller {
+                HStack(spacing: 12) {
+                    Image(systemName: model.kind == .macOS ? "apple.logo" : "opticaldiscdrive")
+                        .font(.system(size: 30, weight: .light))
+                        .frame(width: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Install \(model.kind == .macOS ? "macOS" : "Linux") in a new virtual machine")
+                            .font(.headline)
+                        Text(model.installMedia?.lastPathComponent ?? "")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                }
+                .padding([.horizontal, .top], 20)
+            } else {
             Picker("", selection: $model.kind) {
                 Label("Linux", systemImage: "terminal").tag(MachineKind.linux)
                 Label("macOS", systemImage: "apple.logo").tag(MachineKind.macOS)
@@ -125,11 +184,16 @@ struct NewMachineView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding([.horizontal, .top], 20)
+            }
 
             Form {
                 TextField("Name", text: $model.name)
                 switch model.kind {
                 case .linux:
+                    if let warning = model.architectureWarning {
+                        Label(warning, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange).font(.callout)
+                    }
                     fileRow(label: "Installer", placeholder: "Choose an ARM64 .iso…", types: [UTType(filenameExtension: "iso") ?? .diskImage, .diskImage])
                     resources(disk: true)
                     Toggle("Share my home folder", isOn: $model.shareHome)
@@ -151,7 +215,7 @@ struct NewMachineView: View {
                 Text(hint).font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Create…", action: create).keyboardShortcut(.defaultAction).disabled(!model.canCreate)
+                Button(model.fromInstaller ? "Create & Start…" : "Create…", action: create).keyboardShortcut(.defaultAction).disabled(!model.canCreate)
             }
             .padding([.horizontal, .bottom], 20)
         }
@@ -160,7 +224,7 @@ struct NewMachineView: View {
 
     private var hint: String {
         switch model.kind {
-        case .linux: return "Boots the installer; eject it when done."
+        case .linux: return "The installer is ejected when it restarts."
         case .macOS: return "Installs on first launch."
         case .container: return "Pulled on first launch."
         }

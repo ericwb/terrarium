@@ -33,6 +33,18 @@
 			<key>CFBundleTypeIconFile</key><string>BurrowContainer</string>
 			<key>LSItemContentTypes</key><array><string>local.burrow.container</string></array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeName</key><string>Installer Disk Image</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Alternate</string>
+			<key>LSItemContentTypes</key><array><string>public.iso-image</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key><string>macOS Restore Image</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Alternate</string>
+			<key>LSItemContentTypes</key><array><string>com.apple.itunes.ipsw</string></array>
+		</dict>
 	</array>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
