@@ -2,14 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleName</key><string>Burrow</string>
-	<key>CFBundleDisplayName</key><string>Burrow</string>
-	<key>CFBundleIdentifier</key><string>local.burrow.Burrow</string>
-	<key>CFBundleExecutable</key><string>Burrow</string>
+	<key>CFBundleName</key><string>Terrarium</string>
+	<key>CFBundleDisplayName</key><string>Terrarium</string>
+	<key>CFBundleIdentifier</key><string>local.terrarium.Terrarium</string>
+	<key>CFBundleExecutable</key><string>Terrarium</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>0.1</string>
 	<key>CFBundleVersion</key><string>1</string>
-	<key>CFBundleIconFile</key><string>Burrow</string>
+	<key>CFBundleIconFile</key><string>Terrarium</string>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
 	<key>NSHighResolutionCapable</key><true/>
@@ -18,20 +18,28 @@
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
-			<key>CFBundleTypeName</key><string>Burrow Virtual Machine</string>
+			<key>CFBundleTypeName</key><string>Terrarium Virtual Machine</string>
 			<key>CFBundleTypeRole</key><string>Editor</string>
 			<key>LSHandlerRank</key><string>Owner</string>
 			<key>LSTypeIsPackage</key><true/>
-			<key>CFBundleTypeIconFile</key><string>BurrowVM</string>
-			<key>LSItemContentTypes</key><array><string>local.burrow.vm</string></array>
+			<key>CFBundleTypeIconFile</key><string>TerrariumVM</string>
+			<key>LSItemContentTypes</key><array><string>local.terrarium.vm</string></array>
 		</dict>
 		<dict>
-			<key>CFBundleTypeName</key><string>Burrow Container</string>
+			<key>CFBundleTypeName</key><string>Terrarium Container</string>
 			<key>CFBundleTypeRole</key><string>Editor</string>
 			<key>LSHandlerRank</key><string>Owner</string>
 			<key>LSTypeIsPackage</key><true/>
-			<key>CFBundleTypeIconFile</key><string>BurrowContainer</string>
-			<key>LSItemContentTypes</key><array><string>local.burrow.container</string></array>
+			<key>CFBundleTypeIconFile</key><string>TerrariumContainer</string>
+			<key>LSItemContentTypes</key><array><string>local.terrarium.container</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key><string>Burrow Machine (legacy)</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSTypeIsPackage</key><true/>
+			<key>CFBundleTypeIconFile</key><string>TerrariumVM</string>
+			<key>LSItemContentTypes</key><array><string>local.burrow.vm</string><string>local.burrow.container</string></array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key><string>Installer Disk Image</string>
@@ -49,16 +57,33 @@
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>
+			<key>UTTypeIdentifier</key><string>local.terrarium.vm</string>
+			<key>UTTypeDescription</key><string>Terrarium Virtual Machine</string>
+			<key>UTTypeIconFile</key><string>TerrariumVM</string>
+			<key>UTTypeConformsTo</key><array><string>com.apple.package</string><string>public.composite-content</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>terrarium</string></array></dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key><string>local.terrarium.container</string>
+			<key>UTTypeDescription</key><string>Terrarium Container</string>
+			<key>UTTypeIconFile</key><string>TerrariumContainer</string>
+			<key>UTTypeConformsTo</key><array><string>com.apple.package</string><string>public.composite-content</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>terrariumctr</string></array></dict>
+		</dict>
+	</array>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
 			<key>UTTypeIdentifier</key><string>local.burrow.vm</string>
 			<key>UTTypeDescription</key><string>Burrow Virtual Machine</string>
-			<key>UTTypeIconFile</key><string>BurrowVM</string>
+			<key>UTTypeIconFile</key><string>TerrariumVM</string>
 			<key>UTTypeConformsTo</key><array><string>com.apple.package</string><string>public.composite-content</string></array>
 			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>burrowvm</string></array></dict>
 		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key><string>local.burrow.container</string>
 			<key>UTTypeDescription</key><string>Burrow Container</string>
-			<key>UTTypeIconFile</key><string>BurrowContainer</string>
+			<key>UTTypeIconFile</key><string>TerrariumContainer</string>
 			<key>UTTypeConformsTo</key><array><string>com.apple.package</string><string>public.composite-content</string></array>
 			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>burrowctr</string></array></dict>
 		</dict>

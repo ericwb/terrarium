@@ -2,16 +2,16 @@
 import PackageDescription
 
 let package = Package(
-    name: "Burrow",
+    name: "Terrarium",
     platforms: [.macOS(.v14)],
     dependencies: [
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.2.0"),
     ],
     targets: [
         .executableTarget(
-            name: "Burrow",
+            name: "Terrarium",
             dependencies: ["SwiftTerm"],
-            path: "Sources/Burrow",
+            path: "Sources/Terrarium",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ]

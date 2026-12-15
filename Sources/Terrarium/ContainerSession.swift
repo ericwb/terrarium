@@ -18,7 +18,7 @@ final class ContainerSession: NSObject, MachineSession, LocalProcessTerminalView
     private let cli: String?
 
     /// Stable runtime name for this bundle's container.
-    var containerName: String { "burrow-" + bundle.config.id.prefix(8).lowercased() }
+    var containerName: String { "terrarium-" + bundle.config.id.prefix(8).lowercased() }
 
     init(bundle: MachineBundle) {
         self.bundle = bundle
@@ -35,7 +35,7 @@ final class ContainerSession: NSObject, MachineSession, LocalProcessTerminalView
         window.delegate = self
         window.contentView = terminal
         window.tabbingMode = .disallowed
-        window.setFrameAutosaveName("Burrow-\(bundle.config.id)")
+        window.setFrameAutosaveName("Terrarium-\(bundle.config.id)")
         if !window.setFrameUsingName(window.frameAutosaveName) { window.center() }
 
         terminal.processDelegate = self
@@ -49,7 +49,7 @@ final class ContainerSession: NSObject, MachineSession, LocalProcessTerminalView
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(terminal)
         guard let cli else {
-            terminal.feed(text: "Burrow runs containers with Apple’s `container` tool, which isn’t installed.\r\n"
+            terminal.feed(text: "Terrarium runs containers with Apple’s `container` tool, which isn’t installed.\r\n"
                 + "Get it from https://github.com/apple/container/releases and double-click this machine again.\r\n")
             state = .stopped
             return
@@ -77,7 +77,7 @@ final class ContainerSession: NSObject, MachineSession, LocalProcessTerminalView
     private func bootScript(cli: String) -> String {
         let c = bundle.config
         var create = [cli, "create", "--name", containerName, "-t", "-i",
-                      "--label", "burrow.bundle=\(bundle.url.path)",
+                      "--label", "terrarium.bundle=\(bundle.url.path)",
                       "--cpus", "\(c.cpus)", "--memory", "\(c.memoryMiB)M"]
         for p in c.ports ?? [] { create += ["--publish", p] }
         for e in c.env ?? [] { create += ["--env", e] }

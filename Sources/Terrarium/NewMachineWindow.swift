@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The only window Burrow shows that isn't a machine: it makes a machine file,
+/// The only window Terrarium shows that isn't a machine: it makes a machine file,
 /// saves it wherever you like, and boots it.
 @MainActor
 final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
@@ -38,10 +38,10 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
 
     private func create(_ m: NewMachineModel) {
         guard let window else { return }
-        let ext = m.kind == .container ? BurrowType.containerExtension : BurrowType.vmExtension
+        let ext = m.kind == .container ? TerrariumType.containerExtension : TerrariumType.vmExtension
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(m.name).\(ext)"
-        panel.allowedContentTypes = [m.kind == .container ? BurrowType.container : BurrowType.vm]
+        panel.allowedContentTypes = [m.kind == .container ? TerrariumType.container : TerrariumType.vm]
         panel.canCreateDirectories = true
         let machines = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Machines")
         try? FileManager.default.createDirectory(at: machines, withIntermediateDirectories: true)
@@ -115,7 +115,7 @@ final class NewMachineModel: ObservableObject {
     var architectureWarning: String? {
         guard kind == .linux, let n = installMedia?.lastPathComponent.lowercased() else { return nil }
         let intel = ["x86_64", "amd64", "x64", "i386", "i686"].contains { n.contains($0) }
-        return intel ? "This looks like an Intel (x86_64) installer. Burrow runs ARM64 systems — look for an “arm64” or “aarch64” download." : nil
+        return intel ? "This looks like an Intel (x86_64) installer. Terrarium runs ARM64 systems — look for an “arm64” or “aarch64” download." : nil
     }
 
     private let defaultNames = ["Linux", "macOS", "Container", "ubuntu"]

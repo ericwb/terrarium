@@ -8,7 +8,7 @@ enum SessionState {
     case stopped
 }
 
-/// One running machine. A Burrow process hosts at most one session, so every
+/// One running machine. A Terrarium process hosts at most one session, so every
 /// running machine gets its own Dock icon.
 @MainActor
 protocol MachineSession: AnyObject {
@@ -21,7 +21,7 @@ protocol MachineSession: AnyObject {
     var onFinished: ((_ keepWindowOpen: Bool) -> Void)? { get set }
 
     func start()
-    /// Stop (or suspend) the machine because the user quit Burrow.
+    /// Stop (or suspend) the machine because the user quit Terrarium.
     func prepareToQuit(_ done: @escaping () -> Void)
     /// The current screen contents, for the Dock and Finder icons.
     func snapshot() -> CGImage?

@@ -27,7 +27,7 @@ struct MachineConfig: Codable {
     /// macOS guests: display density, chosen with the size on first boot.
     var displayPPI: Int?
     var macAddress: String?
-    /// Host folders shared with the guest (virtiofs). Linux mounts tag "burrow";
+    /// Host folders shared with the guest (virtiofs). Linux mounts tag "terrarium";
     /// macOS guests see them under /Volumes/My Shared Files.
     var sharedFolders: [String]?
     var rosetta: Bool?
@@ -42,18 +42,18 @@ struct MachineConfig: Codable {
     var volumes: [String]?
 }
 
-enum BurrowType {
-    static let vm = UTType(exportedAs: "local.burrow.vm")
-    static let container = UTType(exportedAs: "local.burrow.container")
-    static let vmExtension = "burrowvm"
-    static let containerExtension = "burrowctr"
+enum TerrariumType {
+    static let vm = UTType(exportedAs: "local.terrarium.vm")
+    static let container = UTType(exportedAs: "local.terrarium.container")
+    static let vmExtension = "terrarium"
+    static let containerExtension = "terrariumctr"
 }
 
 enum BundleError: LocalizedError {
     case notAMachine(URL)
     var errorDescription: String? {
         switch self {
-        case .notAMachine(let url): return "“\(url.lastPathComponent)” is not a Burrow machine."
+        case .notAMachine(let url): return "“\(url.lastPathComponent)” is not a Terrarium machine."
         }
     }
 }
@@ -109,7 +109,7 @@ final class MachineBundle {
 
     // MARK: - Single-instance lock
     //
-    // Each running machine is owned by one Burrow process. The owner holds an
+    // Each running machine is owned by one Terrarium process. The owner holds an
     // flock on `.lock` and writes its pid to `.pid`, so a second double-click
     // can find and activate the process that is already running it.
 
@@ -130,7 +130,7 @@ final class MachineBundle {
         lockFD = -1
     }
 
-    /// The pid of another Burrow process currently running this machine, if any.
+    /// The pid of another Terrarium process currently running this machine, if any.
     func runningOwnerPID() -> pid_t? {
         if lockFD >= 0 { return getpid() }
         let fd = open(file(".lock").path, O_CREAT | O_RDWR, 0o644)

@@ -30,7 +30,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         window.representedURL = bundle.url          // proxy icon in the title bar
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.setFrameAutosaveName("Burrow-\(bundle.config.id)")
+        window.setFrameAutosaveName("Terrarium-\(bundle.config.id)")
         // Remember where the window was, but always open at the size that shows
         // the guest display unscaled.
         if window.setFrameUsingName(window.frameAutosaveName) {
@@ -129,7 +129,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
                     return
                 } catch {
                     // Saved state no longer matches (config changed, OS update…): cold boot.
-                    NSLog("Burrow: restore failed, cold booting: \(error)")
+                    NSLog("Terrarium: restore failed, cold booting: \(error)")
                     try? FileManager.default.removeItem(at: bundle.stateURL)
                 }
             }
@@ -266,7 +266,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             try await vm.stop()
             return true
         } catch {
-            NSLog("Burrow: suspend failed: \(error)")
+            NSLog("Terrarium: suspend failed: \(error)")
             try? FileManager.default.removeItem(at: bundle.stateURL)
             if vm.state == .paused { try? await vm.resume() }
             return false
@@ -449,7 +449,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
                 let url = URL(fileURLWithPath: f)
                 dirs[url.lastPathComponent] = VZSharedDirectory(url: url, readOnly: false)
             }
-            let tag = c.kind == .macOS ? VZVirtioFileSystemDeviceConfiguration.macOSGuestAutomountTag : "burrow"
+            let tag = c.kind == .macOS ? VZVirtioFileSystemDeviceConfiguration.macOSGuestAutomountTag : "terrarium"
             let fs = VZVirtioFileSystemDeviceConfiguration(tag: tag)
             fs.share = VZMultipleDirectoryShare(directories: dirs)
             shares.append(fs)

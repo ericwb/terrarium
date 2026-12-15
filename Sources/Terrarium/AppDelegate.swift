@@ -1,10 +1,10 @@
 import AppKit
 
-/// Burrow's process model: one machine per process.
+/// Terrarium's process model: one machine per process.
 ///
-/// Double-clicking a machine in Finder sends an open event to a running Burrow.
+/// Double-clicking a machine in Finder sends an open event to a running Terrarium.
 /// If that process is already running a different machine, it starts a fresh
-/// instance of Burrow for the new one, so every running machine has its own
+/// instance of Terrarium for the new one, so every running machine has its own
 /// Dock icon (showing its screen), its own windows and its own Cmd-Tab entry.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // `Burrow --open /path/to/Machine.burrowvm` (handy from Terminal).
+        // `Terrarium --open /path/to/Machine.terrarium` (handy from Terminal).
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--open"), i + 1 < args.count {
             open(URL(fileURLWithPath: args[i + 1]))
@@ -143,7 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func buildMainMenu() {
         let main = NSMenu()
-        let appName = "Burrow"
+        let appName = "Terrarium"
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu()

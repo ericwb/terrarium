@@ -23,7 +23,7 @@ final class ScreenGrabber: NSObject {
 
     var latestFrame: CGImage? {
         guard let view else { return nil }
-        if let dir = UserDefaults.standard.string(forKey: "BurrowDebugCapture") { dump(view, to: dir) }
+        if let dir = UserDefaults.standard.string(forKey: "TerrariumDebugCapture") { dump(view, to: dir) }
         // ScreenCaptureKit is the reliable path: it sees the composited guest
         // screen even when the window is covered. The in-process paths are a
         // fallback for when Screen Recording access hasn't been granted.
@@ -33,7 +33,7 @@ final class ScreenGrabber: NSObject {
         return nil
     }
 
-    /// `defaults write local.burrow.Burrow BurrowDebugCapture /some/dir` dumps each strategy's output.
+    /// `defaults write local.terrarium.Terrarium TerrariumDebugCapture /some/dir` dumps each strategy's output.
     private func dump(_ view: NSView, to dir: String) {
         func save(_ img: CGImage?, _ name: String) {
             guard let img, let d = NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:]) else {
@@ -68,7 +68,7 @@ final class ScreenGrabber: NSObject {
     }
 
     private func log(_ m: String) {
-        if method != m { NSLog("Burrow: screen preview via \(m)"); method = m }
+        if method != m { NSLog("Terrarium: screen preview via \(m)"); method = m }
     }
 
     // 0. WindowServer: the composited contents of our own window. An app may
