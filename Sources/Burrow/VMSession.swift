@@ -20,8 +20,8 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
 
     init(bundle: MachineBundle) {
         self.bundle = bundle
-        let (w, h) = VMSession.displaySize(bundle.config)
-        let size = VMSession.initialWindowSize(pixels: NSSize(width: w, height: h))
+        VMSession.chooseDisplayIfNeeded(bundle)
+        let size = VMSession.windowSize(bundle.config)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
@@ -31,9 +31,16 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.setFrameAutosaveName("Burrow-\(bundle.config.id)")
-        if !window.setFrameUsingName(window.frameAutosaveName) { window.center() }
+        // Remember where the window was, but always open at the size that shows
+        // the guest display unscaled.
+        if window.setFrameUsingName(window.frameAutosaveName) {
+            let top = window.frame.maxY
+            window.setContentSize(size)
+            window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top))
+        } else { window.center() }
         window.tabbingMode = .disallowed
         window.collectionBehavior.insert(.fullScreenPrimary)
+        if bundle.config.kind != .macOS { window.contentAspectRatio = size }
 
         vmView.capturesSystemKeys = true
         // Live display resizing needs the Mac graphics device.
@@ -42,15 +49,46 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     }
 
     static func displaySize(_ c: MachineConfig) -> (Int, Int) {
-        (c.displayWidth ?? 1920, c.displayHeight ?? 1200)
+        (c.displayWidth ?? 1280, c.displayHeight ?? 800)
     }
 
-    static func initialWindowSize(pixels: NSSize) -> NSSize {
-        let visible = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
-        var w = min(pixels.width / 1.5, visible.width * 0.8)
-        var h = w * pixels.height / pixels.width
-        if h > visible.height * 0.8 { h = visible.height * 0.8; w = h * pixels.width / pixels.height }
-        return NSSize(width: w.rounded(), height: h.rounded())
+    /// Picks a guest resolution that reads at normal size in a window filling
+    /// about three quarters of the screen, and stores it in config.json. It
+    /// must stay fixed afterwards: a suspended machine only restores into an
+    /// identical configuration.
+    static func chooseDisplayIfNeeded(_ bundle: MachineBundle) {
+        guard bundle.config.displayWidth == nil || bundle.config.displayHeight == nil else { return }
+        let screen = NSScreen.main
+        let visible = screen?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
+        var w = visible.width * 0.75, h = w * 10 / 16
+        if h > visible.height * 0.8 { h = visible.height * 0.8; w = h * 16 / 10 }
+        let points = NSSize(width: (w / 8).rounded() * 8, height: (h / 8).rounded() * 8)
+
+        switch bundle.config.kind {
+        case .macOS:
+            // A Retina display matching the host screen's density.
+            let d = screen.map { VZMacGraphicsDisplayConfiguration(for: $0, sizeInPoints: points) }
+            bundle.config.displayWidth = d?.widthInPixels ?? Int(points.width * 2)
+            bundle.config.displayHeight = d?.heightInPixels ?? Int(points.height * 2)
+            bundle.config.displayPPI = d?.pixelsPerInch ?? 144
+        default:
+            // Linux: one guest pixel per window point (2x2 on Retina), so text
+            // is the size the distribution intended.
+            bundle.config.displayWidth = Int(points.width)
+            bundle.config.displayHeight = Int(points.height)
+        }
+        try? bundle.save()
+    }
+
+    /// The window size, in points, that shows the guest display unscaled.
+    static func windowSize(_ c: MachineConfig) -> NSSize {
+        let (w, h) = displaySize(c)
+        let scale: CGFloat = c.kind == .macOS ? (NSScreen.main?.backingScaleFactor ?? 2) : 1
+        var size = NSSize(width: CGFloat(w) / scale, height: CGFloat(h) / scale)
+        let visible = NSScreen.main?.visibleFrame.size ?? size
+        let fit = min(1, visible.width * 0.95 / size.width, visible.height * 0.95 / size.height)
+        size = NSSize(width: (size.width * fit).rounded(), height: (size.height * fit).rounded())
+        return size
     }
 
     // MARK: - Lifecycle
@@ -303,7 +341,8 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             config.platform = platform
             config.bootLoader = VZMacOSBootLoader()
             let gpu = VZMacGraphicsDeviceConfiguration()
-            gpu.displays = [VZMacGraphicsDisplayConfiguration(widthInPixels: w, heightInPixels: h, pixelsPerInch: 80)]
+            gpu.displays = [VZMacGraphicsDisplayConfiguration(widthInPixels: w, heightInPixels: h,
+                                                               pixelsPerInch: c.displayPPI ?? 144)]
             config.graphicsDevices = [gpu]
             config.keyboards = [VZMacKeyboardConfiguration()]
             config.pointingDevices = [VZMacTrackpadConfiguration(), VZUSBScreenCoordinatePointingDeviceConfiguration()]

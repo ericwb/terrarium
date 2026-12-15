@@ -49,9 +49,14 @@ containers, use Machine ▸ Recreate Container after editing.
 
 ## Notes
 
-- The live Dock preview of a VM screen uses ScreenCaptureKit on Burrow's own
-  window, so macOS asks once for Screen Recording access. Without it the tile
-  falls back to in-process capture, or to an icon with a status light.
+- The live Dock preview captures Burrow's own window from WindowServer, so it
+  needs no Screen Recording permission. It follows the screen while the window
+  is open (even if other windows cover it); with the window closed it keeps
+  the last frame.
+- Guest resolution is picked on first boot to read at normal size on your
+  screen (Linux: one guest pixel per point; macOS: a Retina display matching
+  the host) and saved in `config.json`. Change `displayWidth`/`displayHeight`
+  there while the machine is shut down (not suspended).
 - Linux shared folders mount with `mount -t virtiofs burrow /mnt/host`.
   Clipboard sharing works when `spice-vdagent` runs in the guest.
 - Networking is NAT. Bridged networking needs an Apple-granted entitlement.

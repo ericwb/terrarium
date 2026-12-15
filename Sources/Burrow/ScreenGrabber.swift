@@ -1,29 +1,24 @@
 import AppKit
 import CoreImage
 import IOSurface
-import ScreenCaptureKit
 
 /// Grabs frames of the guest's screen for the Dock tile.
 ///
-/// VZVirtualMachineView composites the guest framebuffer itself, so ordinary
-/// view caching may come back empty. We try, in order:
+/// VZVirtualMachineView shows a framebuffer rendered in Virtualization's own
+/// process, so in-process view caching comes back empty. We try, in order:
+///   0. WindowServer's composite of our own window (no permission needed),
 ///   1. the framebuffer surface/image found in the view's layer tree,
-///   2. AppKit view caching,
-///   3. ScreenCaptureKit on our own window (needs Screen Recording access).
+///   2. AppKit view caching.
 @MainActor
 final class ScreenGrabber: NSObject {
     private weak var window: NSWindow?
     private weak var view: NSView?
     private let ci = CIContext(options: [.cacheIntermediates: false])
-    private var stream: SCStream?
-    private var streamFrame: CGImage?
     private var method: String?
-    private let output = StreamOutput()
 
     func attach(to window: NSWindow, view: NSView) {
         self.window = window
         self.view = view
-        output.onFrame = { [weak self] img in self?.streamFrame = img }
     }
 
     var latestFrame: CGImage? {
@@ -32,8 +27,7 @@ final class ScreenGrabber: NSObject {
         // ScreenCaptureKit is the reliable path: it sees the composited guest
         // screen even when the window is covered. The in-process paths are a
         // fallback for when Screen Recording access hasn't been granted.
-        startStreamIfAllowed()
-        if let img = streamFrame, !img.isBlank { log("screencapturekit"); return img }
+        if let img = fromWindowServer(), !img.isBlank { log("windowserver"); return img }
         if let img = fromLayers(view.layer), !img.isBlank { log("layer"); return img }
         if let img = fromCache(view), !img.isBlank { log("cache"); return img }
         return nil
@@ -49,7 +43,6 @@ final class ScreenGrabber: NSObject {
         }
         save(fromLayers(view.layer), "layer")
         save(fromCache(view), "cache")
-        save(streamFrame, "stream")
         var tree = ""
         func walk(_ l: CALayer?, _ depth: Int) {
             guard let l else { return }
@@ -78,6 +71,29 @@ final class ScreenGrabber: NSObject {
         if method != m { NSLog("Burrow: screen preview via \(m)"); method = m }
     }
 
+    // 0. WindowServer: the composited contents of our own window. An app may
+    // always capture its own windows, so this needs no Screen Recording access.
+    // The function is hidden from the Swift SDK, so look it up at runtime.
+    private typealias CreateImageFn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    private static let createImage: CreateImageFn? = {
+        guard let h = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_NOW),
+              let sym = dlsym(h, "CGWindowListCreateImage") else { return nil }
+        return unsafeBitCast(sym, to: CreateImageFn.self)
+    }()
+
+    private func fromWindowServer() -> CGImage? {
+        guard let window, window.isVisible, window.windowNumber > 0, let fn = Self.createImage,
+              let full = fn(.null, 1 << 3 /* includingWindow */, CGWindowID(window.windowNumber),
+                            1 << 0 | 1 << 4 /* ignoreFraming | nominalResolution */)?.takeRetainedValue()
+        else { return nil }
+        // Crop away the title bar: keep only the content area.
+        let scale = CGFloat(full.height) / max(window.frame.height, 1)
+        let content = window.contentLayoutRect
+        let top = (window.frame.height - content.maxY) * scale
+        let crop = CGRect(x: content.minX * scale, y: top, width: content.width * scale, height: content.height * scale)
+        return full.cropping(to: crop.integral) ?? full
+    }
+
     // 1. Layer tree
     private func fromLayers(_ layer: CALayer?, depth: Int = 0) -> CGImage? {
         guard let layer, depth < 12 else { return nil }
@@ -102,48 +118,5 @@ final class ScreenGrabber: NSObject {
         guard view.bounds.width > 0, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
         view.cacheDisplay(in: view.bounds, to: rep)
         return rep.cgImage
-    }
-
-    // 3. ScreenCaptureKit, streaming our own window at a low frame rate.
-    private var streamStarting = false
-    private func startStreamIfAllowed() {
-        guard stream == nil, !streamStarting, let window else { return }
-        guard CGPreflightScreenCaptureAccess() || UserDefaults.standard.bool(forKey: "askedScreenCapture") == false
-        else { return }
-        streamStarting = true
-        UserDefaults.standard.set(true, forKey: "askedScreenCapture")
-        let windowID = CGWindowID(window.windowNumber)
-        Task {
-            defer { streamStarting = false }
-            do {
-                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-                guard let scWindow = content.windows.first(where: { $0.windowID == windowID }) else { return }
-                let filter = SCContentFilter(desktopIndependentWindow: scWindow)
-                let cfg = SCStreamConfiguration()
-                cfg.width = 512
-                cfg.height = Int(512 * window.frame.height / max(window.frame.width, 1))
-                cfg.minimumFrameInterval = CMTime(value: 1, timescale: 2)
-                cfg.showsCursor = false
-                cfg.ignoreShadowsSingleWindow = true
-                let s = SCStream(filter: filter, configuration: cfg, delegate: nil)
-                try s.addStreamOutput(output, type: .screen, sampleHandlerQueue: .main)
-                try await s.startCapture()
-                stream = s
-            } catch {
-                NSLog("Burrow: ScreenCaptureKit unavailable: \(error.localizedDescription)")
-            }
-        }
-    }
-}
-
-private final class StreamOutput: NSObject, SCStreamOutput {
-    var onFrame: ((CGImage) -> Void)?
-    private let ci = CIContext()
-
-    func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, let pb = sb.imageBuffer else { return }
-        let image = CIImage(cvPixelBuffer: pb)
-        guard let cg = ci.createCGImage(image, from: image.extent) else { return }
-        MainActor.assumeIsolated { onFrame?(cg) }
     }
 }

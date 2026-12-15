@@ -7,13 +7,16 @@ final class DockPreview {
     private let tile = PreviewTileView(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
     private var timer: Timer?
     private var lastFinderStamp = Date.distantPast
+    /// Only frames captured in this run are written back to the bundle.
+    private var hasFreshFrame = false
     private weak var session: MachineSession?
 
     init(session: MachineSession) {
         self.session = session
         tile.kind = session.bundle.config.kind
         // Start from the last frame we saw, so the tile isn't blank while booting.
-        if let img = NSImage(contentsOf: session.bundle.previewURL)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+        if let img = NSImage(contentsOf: session.bundle.previewURL)?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+           !img.isBlank {
             tile.image = img
         }
         NSApp.dockTile.contentView = tile
@@ -39,6 +42,7 @@ final class DockPreview {
         guard let session else { return }
         if let img = session.snapshot(), !img.isBlank {
             tile.image = img
+            hasFreshFrame = true
             if Date().timeIntervalSince(lastFinderStamp) > 30 { stampFinderIcon() }
         }
         tile.state = session.state
@@ -47,7 +51,7 @@ final class DockPreview {
 
     /// Writes preview.png and makes the bundle's Finder icon show the screen.
     func stampFinderIcon() {
-        guard let session, let img = tile.image else { return }
+        guard let session, hasFreshFrame, let img = tile.image else { return }
         lastFinderStamp = Date()
         let rep = NSBitmapImageRep(cgImage: img)
         if let png = rep.representation(using: .png, properties: [:]) {

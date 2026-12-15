@@ -24,6 +24,8 @@ struct MachineConfig: Codable {
     var installMedia: String?
     var displayWidth: Int?
     var displayHeight: Int?
+    /// macOS guests: display density, chosen with the size on first boot.
+    var displayPPI: Int?
     var macAddress: String?
     /// Host folders shared with the guest (virtiofs). Linux mounts tag "burrow";
     /// macOS guests see them under /Volumes/My Shared Files.
