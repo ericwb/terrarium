@@ -242,7 +242,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let fileMenu = NSMenu(title: "File")
         fileMenu.addItem(withTitle: "New Machine…", action: #selector(newMachine(_:)), keyEquivalent: "n")
         fileMenu.addItem(withTitle: "Show in Finder", action: #selector(showInFinder(_:)), keyEquivalent: "r")
-        fileMenu.addItem(withTitle: "Machine Settings…", action: #selector(chooseMachineForSettings(_:)), keyEquivalent: "")
+        fileMenu.addItem(withTitle: "Machine Settings…", action: #selector(openMachineSettings(_:)), keyEquivalent: "")
         fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         fileItem.submenu = fileMenu
