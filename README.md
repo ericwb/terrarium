@@ -1,0 +1,57 @@
+# Burrow
+
+Virtual machines and containers as ordinary Mac documents.
+
+There is no manager window. A machine is a file (a package) you keep anywhere
+in Finder. Double-click it and it boots. While it runs, its Dock icon is a live
+thumbnail of its screen, and its Finder icon keeps the last frame after it stops.
+
+| File | What runs | Engine |
+|---|---|---|
+| `Name.burrowvm` | Linux (ARM64, EFI) or macOS VM | Apple Virtualization.framework |
+| `Name.burrowctr` | Linux container, in a terminal window | Apple `container` runtime |
+
+## Build
+
+Needs an Apple Silicon Mac, macOS 14+ and Xcode. Containers also need
+[apple/container](https://github.com/apple/container).
+
+    scripts/build.sh           # builds, signs and registers build/Burrow.app
+    scripts/build.sh install   # same, installed to ~/Applications
+
+## Using it
+
+- **New machine:** open Burrow.app (or press ⌘N) and pick Linux (with an ARM64
+  installer `.iso`), macOS (downloads the latest restore image, or use your own
+  `.ipsw`) or Container (any OCI image, e.g. `ubuntu:latest`). Save the file
+  wherever you like; `~/Machines` is the default.
+- **Start:** double-click the file. Each running machine is its own app
+  instance, with its own Dock icon, ⌘-Tab entry and menu bar.
+- **Close the window:** the machine keeps running in the Dock. Click the Dock
+  icon to bring it back.
+- **Quit (⌘Q):** VMs are *suspended*. Memory is saved into the bundle and the
+  next double-click resumes where you left off. Containers are stopped.
+- **Machine menu / Dock menu:** Pause, Shut Down, Force Stop, Share Folder,
+  Eject Installer (Linux), Recreate Container.
+- **Guest shuts down:** the app instance quits, like closing an app.
+
+## Bundle layout
+
+    config.json      cpus, memory, display, shared folders, image, ports…
+    disk.img         sparse raw disk (VMs)
+    efi.vars         EFI variables (Linux)
+    aux.img, hardware.model, machine.id   macOS VM identity
+    state.vzsave     saved memory while suspended
+    preview.png      last screen frame
+
+Edit `config.json` while the machine is off to change resources. For
+containers, use Machine ▸ Recreate Container after editing.
+
+## Notes
+
+- The live Dock preview of a VM screen uses ScreenCaptureKit on Burrow's own
+  window, so macOS asks once for Screen Recording access. Without it the tile
+  falls back to in-process capture, or to an icon with a status light.
+- Linux shared folders mount with `mount -t virtiofs burrow /mnt/host`.
+  Clipboard sharing works when `spice-vdagent` runs in the guest.
+- Networking is NAT. Bridged networking needs an Apple-granted entitlement.

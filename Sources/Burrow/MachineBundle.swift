@@ -1,0 +1,146 @@
+import Foundation
+import UniformTypeIdentifiers
+
+/// The kind of machine a bundle describes.
+enum MachineKind: String, Codable {
+    case linux
+    case macOS
+    case container
+}
+
+/// Contents of `config.json` inside a machine bundle.
+/// Everything a machine needs lives inside its bundle, so a machine can be
+/// copied, moved, renamed or trashed in Finder like any other document.
+struct MachineConfig: Codable {
+    var kind: MachineKind
+    var id: String = UUID().uuidString
+    var cpus: Int
+    var memoryMiB: UInt64
+
+    // Virtual machines
+    var diskGiB: UInt64?
+    /// Linux: an installer ISO attached as a USB drive until ejected.
+    /// macOS: a local .ipsw to install from (nil = download the latest).
+    var installMedia: String?
+    var displayWidth: Int?
+    var displayHeight: Int?
+    var macAddress: String?
+    /// Host folders shared with the guest (virtiofs). Linux mounts tag "burrow";
+    /// macOS guests see them under /Volumes/My Shared Files.
+    var sharedFolders: [String]?
+    var rosetta: Bool?
+    /// macOS: set once the restore image has been installed.
+    var installed: Bool?
+
+    // Containers
+    var image: String?
+    var command: [String]?
+    var ports: [String]?
+    var env: [String]?
+    var volumes: [String]?
+}
+
+enum BurrowType {
+    static let vm = UTType(exportedAs: "local.burrow.vm")
+    static let container = UTType(exportedAs: "local.burrow.container")
+    static let vmExtension = "burrowvm"
+    static let containerExtension = "burrowctr"
+}
+
+enum BundleError: LocalizedError {
+    case notAMachine(URL)
+    var errorDescription: String? {
+        switch self {
+        case .notAMachine(let url): return "“\(url.lastPathComponent)” is not a Burrow machine."
+        }
+    }
+}
+
+final class MachineBundle {
+    let url: URL
+    var config: MachineConfig
+    private var lockFD: Int32 = -1
+
+    var displayName: String { url.deletingPathExtension().lastPathComponent }
+
+    init(url: URL) throws {
+        self.url = url.standardizedFileURL
+        let data: Data
+        do { data = try Data(contentsOf: url.appendingPathComponent("config.json")) }
+        catch { throw BundleError.notAMachine(url) }
+        config = try JSONDecoder().decode(MachineConfig.self, from: data)
+    }
+
+    func file(_ name: String) -> URL { url.appendingPathComponent(name) }
+    func exists(_ name: String) -> Bool { FileManager.default.fileExists(atPath: file(name).path) }
+
+    var diskURL: URL { file("disk.img") }
+    var stateURL: URL { file("state.vzsave") }
+    var previewURL: URL { file("preview.png") }
+
+    func save() throws {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try enc.encode(config).write(to: file("config.json"), options: .atomic)
+    }
+
+    /// Creates a new machine bundle on disk.
+    @discardableResult
+    static func create(at url: URL, config: MachineConfig) throws -> MachineBundle {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: url.path) { try fm.removeItem(at: url) }
+        try fm.createDirectory(at: url, withIntermediateDirectories: true)
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try enc.encode(config).write(to: url.appendingPathComponent("config.json"))
+
+        if config.kind != .container, let gib = config.diskGiB {
+            // Sparse raw image: only blocks the guest writes take space on APFS.
+            let disk = url.appendingPathComponent("disk.img")
+            fm.createFile(atPath: disk.path, contents: nil)
+            let h = try FileHandle(forWritingTo: disk)
+            try h.truncate(atOffset: gib * 1024 * 1024 * 1024)
+            try h.close()
+        }
+        return try MachineBundle(url: url)
+    }
+
+    // MARK: - Single-instance lock
+    //
+    // Each running machine is owned by one Burrow process. The owner holds an
+    // flock on `.lock` and writes its pid to `.pid`, so a second double-click
+    // can find and activate the process that is already running it.
+
+    func acquireLock() -> Bool {
+        let fd = open(file(".lock").path, O_CREAT | O_RDWR, 0o644)
+        guard fd >= 0 else { return false }
+        if flock(fd, LOCK_EX | LOCK_NB) != 0 { close(fd); return false }
+        lockFD = fd
+        try? "\(getpid())".write(to: file(".pid"), atomically: true, encoding: .utf8)
+        return true
+    }
+
+    func releaseLock() {
+        guard lockFD >= 0 else { return }
+        try? FileManager.default.removeItem(at: file(".pid"))
+        flock(lockFD, LOCK_UN)
+        close(lockFD)
+        lockFD = -1
+    }
+
+    /// The pid of another Burrow process currently running this machine, if any.
+    func runningOwnerPID() -> pid_t? {
+        if lockFD >= 0 { return getpid() }
+        let fd = open(file(".lock").path, O_CREAT | O_RDWR, 0o644)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        if flock(fd, LOCK_EX | LOCK_NB) == 0 {
+            flock(fd, LOCK_UN)
+            return nil
+        }
+        guard let s = try? String(contentsOf: file(".pid"), encoding: .utf8),
+              let pid = pid_t(s.trimmingCharacters(in: .whitespacesAndNewlines)),
+              kill(pid, 0) == 0 else { return nil }
+        return pid
+    }
+}
