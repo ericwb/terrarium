@@ -48,8 +48,22 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         showProgress("Starting…")
     }
 
+    /// Linux boots through Apple's EFI firmware, which only honours the
+    /// scanout when it is one of its standard modes; any other size makes GRUB
+    /// (and installers drawing on the boot framebuffer) fall back to a huge
+    /// framebuffer, so text comes out tiny. Installers get 1024x768, installed
+    /// systems 1280x800. The window scales the picture; the guest's own
+    /// graphics driver can change resolution later as usual.
+    static let linuxModes: [(Int, Int)] = [(1024, 768), (1280, 800)]
+
     static func displaySize(_ c: MachineConfig) -> (Int, Int) {
-        (c.displayWidth ?? 1280, c.displayHeight ?? 800)
+        if c.kind == .linux {
+            if let w = c.displayWidth, let h = c.displayHeight, linuxModes.contains(where: { $0 == (w, h) }) {
+                return (w, h)
+            }
+            return c.installMedia != nil ? (1024, 768) : (1280, 800)
+        }
+        return (c.displayWidth ?? 2560, c.displayHeight ?? 1600)
     }
 
     /// Picks a guest resolution that reads at normal size in a window filling
@@ -57,7 +71,9 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     /// must stay fixed afterwards: a suspended machine only restores into an
     /// identical configuration.
     static func chooseDisplayIfNeeded(_ bundle: MachineBundle) {
-        guard bundle.config.displayWidth == nil || bundle.config.displayHeight == nil else { return }
+        // Linux uses fixed standard EFI modes (see `linuxModes`).
+        guard bundle.config.kind == .macOS,
+              bundle.config.displayWidth == nil || bundle.config.displayHeight == nil else { return }
         let screen = NSScreen.main
         let visible = screen?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
         var w = visible.width * 0.75, h = w * 10 / 16
@@ -72,10 +88,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             bundle.config.displayHeight = d?.heightInPixels ?? Int(points.height * 2)
             bundle.config.displayPPI = d?.pixelsPerInch ?? 144
         default:
-            // Linux: one guest pixel per window point (2x2 on Retina), so text
-            // is the size the distribution intended.
-            bundle.config.displayWidth = Int(points.width)
-            bundle.config.displayHeight = Int(points.height)
+            break
         }
         try? bundle.save()
     }
@@ -83,7 +96,9 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     /// The window size, in points, that shows the guest display unscaled.
     static func windowSize(_ c: MachineConfig) -> NSSize {
         let (w, h) = displaySize(c)
-        let scale: CGFloat = c.kind == .macOS ? (NSScreen.main?.backingScaleFactor ?? 2) : 1
+        // macOS guests: Retina pixels. Linux: enlarge the standard mode a little
+        // so console and installer text read at a comfortable size.
+        let scale: CGFloat = c.kind == .macOS ? (NSScreen.main?.backingScaleFactor ?? 2) : 0.8
         var size = NSSize(width: CGFloat(w) / scale, height: CGFloat(h) / scale)
         let visible = NSScreen.main?.visibleFrame.size ?? size
         let fit = min(1, visible.width * 0.95 / size.width, visible.height * 0.95 / size.height)
@@ -192,6 +207,11 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         bundle.config.installMedia = nil
         try? bundle.save()
         showProgress("Installation finished. Starting from the disk…")
+        let size = VMSession.windowSize(bundle.config)
+        window.contentAspectRatio = size
+        let top = window.frame.maxY
+        window.setContentSize(size)
+        window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top))
         Task {
             do {
                 try await Task.sleep(nanoseconds: 600_000_000)
