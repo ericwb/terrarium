@@ -25,9 +25,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
-        window.contentView = NSHostingView(rootView: SettingsView(model: model,
+        let host = NSHostingController(rootView: SettingsView(model: model,
             apply: { [weak self] in self?.apply() },
             cancel: { [weak self] in self?.close() }))
+        host.sizingOptions = [.preferredContentSize]   // the window follows the selected tab's height
+        window.contentViewController = host
         if let parent = session?.window, parent.isVisible {
             window.setFrameTopLeftPoint(NSPoint(x: parent.frame.midX - 240, y: parent.frame.maxY - 40))
         } else { window.center() }
@@ -181,27 +183,24 @@ struct SettingsView: View {
 
     private let maxMemory = max(2, Int(ProcessInfo.processInfo.physicalMemory >> 30) - 2)
     private let cores = ProcessInfo.processInfo.activeProcessorCount
+    /// Reopens on the tab used last, like other Mac settings windows.
+    @AppStorage("settingsTab") private var tab = "general"
 
     var body: some View {
         VStack(spacing: 0) {
-            Form {
-                Section("Resources") {
-                    Stepper("CPUs: \(model.cpus)", value: $model.cpus, in: 1...cores)
-                    LabeledContent("Memory: \(model.memoryGiB) GB") {
-                        Slider(value: Binding(get: { Double(model.memoryGiB) }, set: { model.memoryGiB = Int($0.rounded()) }),
-                               in: 1...Double(maxMemory), step: 1).frame(width: 220)
-                    }
-                    if !model.isContainer {
-                        Stepper("Disk: \(model.diskGiB) GB", value: $model.diskGiB, in: model.minDiskGiB...4096, step: 8)
-                        if model.diskGiB > model.minDiskGiB {
-                            Text("The disk grows when the machine next starts. Then grow the partition inside the guest, e.g. with GNOME Disks or `growpart` and `resize2fs`.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
+            TabView(selection: $tab) {
+                if model.isContainer {
+                    page { containerGeneral }.tabItem { Label("General", systemImage: "gearshape") }.tag("general")
+                    page { containerPorts }.tabItem { Label("Ports", systemImage: "point.3.connected.trianglepath.dotted") }.tag("ports")
+                    page { containerEnvironment }.tabItem { Label("Environment", systemImage: "list.bullet.rectangle") }.tag("environment")
+                } else {
+                    page { general }.tabItem { Label("General", systemImage: "cpu") }.tag("general")
+                    page { storage }.tabItem { Label("Storage", systemImage: "internaldrive") }.tag("storage")
+                    page { network }.tabItem { Label("Network", systemImage: "network") }.tag("network")
+                    page { sharing }.tabItem { Label("Sharing", systemImage: "folder") }.tag("sharing")
                 }
-                if model.isContainer { containerSections } else { vmSections }
             }
-            .formStyle(.grouped)
+            .padding([.horizontal, .top], 12)
 
             HStack(alignment: .top) {
                 if let note = model.footnote {
@@ -211,58 +210,46 @@ struct SettingsView: View {
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
                 Button(model.applyTitle, action: apply).keyboardShortcut(.defaultAction).disabled(!model.hasChanges)
             }
-            .padding([.horizontal, .bottom], 20)
+            .padding(16)
         }
-        .frame(width: 480)
+        .frame(width: 500)
     }
 
-    @ViewBuilder private var vmSections: some View {
-        Section("Network") {
-            Picker("Connection", selection: $model.network) {
-                ForEach(Networking.choices.filter { if case .bridged = $0 { return Networking.canBridge }; return true },
-                        id: \.self) { Text($0.label).tag($0) }
-            }
-            if !Networking.canBridge {
-                Text("Bridged networking (the machine appearing on your network as its own device) needs Apple’s restricted networking entitlement, which this build doesn’t have.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if let mac = model.original.macAddress {
-                LabeledContent("MAC address") { Text(mac).textSelection(.enabled).monospaced() }
-            }
-            if model.network == .shared, let ip = Networking.ipAddress(forMAC: model.original.macAddress) {
-                LabeledContent("IP address") {
-                    HStack {
-                        Text(ip).textSelection(.enabled).monospaced()
-                        Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(ip, forType: .string) }
-                            label: { Image(systemName: "doc.on.doc") }
-                            .buttonStyle(.borderless).help("Copy")
-                    }
-                }
-            }
+    /// One tab: a grouped form sized to its content, never scrolling.
+    private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        Form { content() }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: VM tabs
+
+    @ViewBuilder private var general: some View {
+        Section {
+            Stepper("CPUs: \(model.cpus)", value: $model.cpus, in: 1...cores)
+            memoryRow
         }
-        Section("Shared Folders") {
-            ForEach(model.sharedFolders, id: \.self) { f in
-                HStack {
-                    Image(systemName: "folder")
-                    Text((f as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button { model.sharedFolders.removeAll { $0 == f } } label: { Image(systemName: "minus.circle.fill") }
-                        .buttonStyle(.borderless)
-                }
-            }
-            Button("Add Folder…") {
-                let p = NSOpenPanel()
-                p.canChooseDirectories = true; p.canChooseFiles = false; p.allowsMultipleSelection = true
-                if p.runModal() == .OK {
-                    for u in p.urls where !model.sharedFolders.contains(u.path) { model.sharedFolders.append(u.path) }
-                }
-            }
-            if model.original.kind == .linux {
-                Text("In the guest: `sudo mount -t virtiofs terrarium /mnt`").font(.caption).foregroundStyle(.secondary)
-                Toggle("Rosetta for Intel Linux programs", isOn: $model.rosetta)
-                    .disabled(VZLinuxRosettaDirectoryShare.availability != .installed)
+    }
+
+    private var memoryRow: some View {
+        LabeledContent("Memory: \(model.memoryGiB) GB") {
+            Slider(value: Binding(get: { Double(model.memoryGiB) }, set: { model.memoryGiB = Int($0.rounded()) }),
+                   in: 1...Double(maxMemory), step: 1).frame(width: 220)
+        }
+    }
+
+    @ViewBuilder private var storage: some View {
+        Section("Disk") {
+            Stepper("Size: \(model.diskGiB) GB", value: $model.diskGiB, in: model.minDiskGiB...4096, step: 8)
+            if model.diskGiB > model.minDiskGiB {
+                note("The disk grows when the machine next starts. Then grow the partition inside the guest, e.g. with GNOME Disks or `growpart` and `resize2fs`.")
             } else {
-                Text("Shared folders appear in /Volumes/My Shared Files.").font(.caption).foregroundStyle(.secondary)
+                note("Disks can grow but not shrink.")
             }
         }
         if model.original.kind == .linux {
@@ -287,15 +274,99 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder private var containerSections: some View {
-        Section("Container") {
+    @ViewBuilder private var network: some View {
+        Section {
+            Picker("Connection", selection: $model.network) {
+                ForEach(Networking.choices.filter { if case .bridged = $0 { return Networking.canBridge }; return true },
+                        id: \.self) { Text($0.label).tag($0) }
+            }
+            if let mac = model.original.macAddress {
+                LabeledContent("MAC address") { Text(mac).textSelection(.enabled).monospaced() }
+            }
+            if model.network == .shared {
+                LabeledContent("IP address") {
+                    if let ip = Networking.ipAddress(forMAC: model.original.macAddress) {
+                        HStack {
+                            Text(ip).textSelection(.enabled).monospaced()
+                            Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(ip, forType: .string) }
+                                label: { Image(systemName: "doc.on.doc") }
+                                .buttonStyle(.borderless).help("Copy")
+                        }
+                    } else {
+                        Text("Not assigned yet").foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } footer: {
+            if !Networking.canBridge {
+                note("Bridged networking (the machine appearing on your network as its own device) needs Apple’s restricted networking entitlement, which this build doesn’t have.")
+            }
+        }
+    }
+
+    @ViewBuilder private var sharing: some View {
+        Section {
+            if model.sharedFolders.isEmpty {
+                Text("No shared folders").foregroundStyle(.secondary)
+            }
+            ForEach(model.sharedFolders, id: \.self) { f in
+                HStack {
+                    Image(systemName: "folder")
+                    Text((f as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button { model.sharedFolders.removeAll { $0 == f } } label: { Image(systemName: "minus.circle.fill") }
+                        .buttonStyle(.borderless)
+                }
+            }
+            Button("Add Folder…") {
+                let p = NSOpenPanel()
+                p.canChooseDirectories = true; p.canChooseFiles = false; p.allowsMultipleSelection = true
+                if p.runModal() == .OK {
+                    for u in p.urls where !model.sharedFolders.contains(u.path) { model.sharedFolders.append(u.path) }
+                }
+            }
+        } header: {
+            Text("Shared Folders")
+        } footer: {
+            note(model.original.kind == .linux
+                 ? "In the guest: sudo mount -t virtiofs terrarium /mnt"
+                 : "Shared folders appear in /Volumes/My Shared Files.")
+        }
+        if model.original.kind == .linux {
+            Section {
+                Toggle("Rosetta for Intel Linux programs", isOn: $model.rosetta)
+                    .disabled(VZLinuxRosettaDirectoryShare.availability != .installed)
+            }
+        }
+    }
+
+    // MARK: Container tabs
+
+    @ViewBuilder private var containerGeneral: some View {
+        Section {
             TextField("Image", text: $model.image, prompt: Text("ubuntu:latest"))
             TextField("Command", text: $model.command, prompt: Text("Image default"))
         }
-        Section("Ports, Environment and Volumes") {
+        Section {
+            Stepper("CPUs: \(model.cpus)", value: $model.cpus, in: 1...cores)
+            memoryRow
+        }
+    }
+
+    @ViewBuilder private var containerPorts: some View {
+        Section {
             TextField("Ports", text: $model.ports, prompt: Text("8080:80, 5432:5432"))
-            TextField("Environment", text: $model.env, prompt: Text("KEY=value, OTHER=value"))
+        } footer: {
+            note("host:container pairs, separated by commas.")
+        }
+    }
+
+    @ViewBuilder private var containerEnvironment: some View {
+        Section {
+            TextField("Variables", text: $model.env, prompt: Text("KEY=value, OTHER=value"))
             TextField("Volumes", text: $model.volumes, prompt: Text("/Users/me/src:/src"))
+        } footer: {
+            note("Separate entries with commas. Volumes are host-path:container-path.")
         }
     }
 }
