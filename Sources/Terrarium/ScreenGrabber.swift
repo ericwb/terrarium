@@ -68,7 +68,7 @@ final class ScreenGrabber: NSObject {
     }
 
     private func log(_ m: String) {
-        if method != m { NSLog("Terrarium: screen preview via \(m)"); method = m }
+        if method != m { Log.info("screen preview via \(m)"); method = m }
     }
 
     // 0. WindowServer: the composited contents of our own window. An app may

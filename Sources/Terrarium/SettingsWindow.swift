@@ -145,6 +145,7 @@ final class SettingsModel: ObservableObject {
         var a = a, b = b
         a.network = nil; b.network = nil
         a.macAddress = nil; b.macAddress = nil
+        if a.kind != .container { a.installMedia = nil; b.installMedia = nil }   // ejects/attaches live
         return a != b
     }
 
@@ -159,7 +160,9 @@ final class SettingsModel: ObservableObject {
             return "Applying recreates the container from its image. Changes made inside it are lost; files in mounted volumes are kept."
         }
         if running && restart { return "The machine shuts down and starts again with the new settings." }
-        if running && network != NetworkMode(original.network) { return "The network change takes effect immediately." }
+        let r = result()
+        let liveChanges = (network != NetworkMode(original.network)) || (!isContainer && r.installMedia != original.installMedia)
+        if running && liveChanges { return "This takes effect immediately." }
         return nil
     }
 }

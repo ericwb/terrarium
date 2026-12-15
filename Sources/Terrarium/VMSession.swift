@@ -17,6 +17,14 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     private var stateObservation: NSKeyValueObservation?
     private var quitting = false
     private var restarting = false
+    /// The installer the running VM was configured with at boot. Resume must
+    /// rebuild exactly this configuration; the live state can differ (eject).
+    private var bootInstaller: String?
+    /// Booted with the pre-USB-controller layout (state saved by an older
+    /// build); the installer then can't be ejected live.
+    private var legacyLayout = false
+    /// What is plugged into the USB controller right now.
+    private var attachedInstaller: String?
     private let grabber = ScreenGrabber()
 
     init(bundle: MachineBundle) {
@@ -58,11 +66,15 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     static let linuxModes: [(Int, Int)] = [(1024, 768), (1280, 800)]
 
     static func displaySize(_ c: MachineConfig) -> (Int, Int) {
+        displaySize(c, installer: c.installMedia)
+    }
+
+    static func displaySize(_ c: MachineConfig, installer: String?) -> (Int, Int) {
         if c.kind == .linux {
             if let w = c.displayWidth, let h = c.displayHeight, linuxModes.contains(where: { $0 == (w, h) }) {
                 return (w, h)
             }
-            return c.installMedia != nil ? (1024, 768) : (1280, 800)
+            return installer != nil ? (1024, 768) : (1280, 800)
         }
         return (c.displayWidth ?? 2560, c.displayHeight ?? 1600)
     }
@@ -114,27 +126,43 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         Task { await boot() }
     }
 
+    private struct SavedBoot: Codable { var installer: String? }
+    private var savedBootURL: URL { bundle.file("state.json") }
+
     private func boot() async {
         do {
             if bundle.config.kind == .macOS && bundle.config.installed != true {
                 try await installMacOS()
             }
             try bundle.growDiskIfNeeded()
-            let vm = try makeVM()
             if FileManager.default.fileExists(atPath: bundle.stateURL.path) {
+                // Resume into the exact configuration the machine was saved with.
+                var installer = bundle.config.installMedia
+                var legacy = false
+                if let d = try? Data(contentsOf: savedBootURL), let saved = try? JSONDecoder().decode(SavedBoot.self, from: d) {
+                    installer = saved.installer
+                } else {
+                    legacy = true   // suspended by a build without the USB controller
+                }
                 progress.phase = "Resuming…"
+                // Saved machines never have a drive on the USB controller (the
+                // framework can't restore one): we unplug it before saving.
+                let vm = try makeVM(installer: installer, attachInstaller: legacy, legacy: legacy)
                 do {
                     try await vm.restoreMachineStateFrom(url: bundle.stateURL)
                     try await vm.resume()
-                    try? FileManager.default.removeItem(at: bundle.stateURL)
+                    clearSavedState()
+                    Log.info("\(bundle.displayName): resumed")
                     showScreen()
+                    syncInstaller()
                     return
                 } catch {
                     // Saved state no longer matches (config changed, OS update…): cold boot.
-                    NSLog("Terrarium: restore failed, cold booting: \(error)")
-                    try? FileManager.default.removeItem(at: bundle.stateURL)
+                    Log.info("restore failed, cold booting: \(error)")
+                    clearSavedState()
                 }
             }
+            let vm = try makeVM(installer: bundle.config.installMedia, legacy: false)
             try await vm.start()
             showScreen()
         } catch {
@@ -142,10 +170,75 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         }
     }
 
-    private func makeVM() throws -> VZVirtualMachine {
+    private func clearSavedState() {
+        try? FileManager.default.removeItem(at: bundle.stateURL)
+        try? FileManager.default.removeItem(at: savedBootURL)
+    }
+
+    // MARK: - Installer (hot-pluggable USB drive)
+
+    /// Plugs in or pulls out the installer so the running VM matches
+    /// config.installMedia, without a restart.
+    private func syncInstaller() {
+        guard #available(macOS 15, *) else { return }                     // macOS 14: next boot
+        guard let vm, let usb = vm.usbControllers.first else { return }   // legacy layout: next boot
+        let want = bundle.config.installMedia
+        guard want != attachedInstaller else { return }
+        Task {
+            await detachInstaller()
+            guard let want else { Log.info("\(bundle.displayName): installer ejected"); return }
+            do {
+                let dev = try VZUSBMassStorageDevice(configuration: VZUSBMassStorageDeviceConfiguration(
+                    attachment: try VZDiskImageStorageDeviceAttachment(url: URL(fileURLWithPath: want), readOnly: true)))
+                try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+                    usb.attach(device: dev) { err in if let err { c.resume(throwing: err) } else { c.resume() } }
+                }
+                attachedInstaller = want
+                Log.info("\(bundle.displayName): installer attached")
+            } catch {
+                NSAlert(error: error).beginSheetModal(for: window) { _ in }
+            }
+        }
+    }
+
+    /// Unplugs everything on the USB controller (the installer).
+    private func detachInstaller() async {
+        guard #available(macOS 15, *), let usb = vm?.usbControllers.first else { return }
+        for d in usb.usbDevices {
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                usb.detach(device: d) { err in
+                    if let err { Log.info("detach failed: \(err)") }
+                    c.resume()
+                }
+            }
+        }
+        attachedInstaller = nil
+    }
+
+    private func setInstaller(_ path: String?) {
+        bundle.config.installMedia = path
+        try? bundle.save()
+        syncInstaller()
+    }
+
+    private func chooseInstaller() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.init("public.iso-image")!]
+        panel.beginSheetModal(for: window) { r in
+            guard r == .OK, let url = panel.url else { return }
+            self.setInstaller(url.path)
+        }
+    }
+
+    /// - installer: the installer this boot is configured around (sets the display mode).
+    /// - attachInstaller: plug it into the USB controller at boot (false when restoring).
+    private func makeVM(installer: String?, attachInstaller: Bool = true, legacy: Bool) throws -> VZVirtualMachine {
         // Reuse a live VM; build a fresh one after an install or a stop.
         if let vm, vm.state != .stopped && vm.state != .error { return vm }
-        let config = try buildConfiguration()
+        let config = try buildConfiguration(installer: installer, attachInstaller: attachInstaller, legacy: legacy)
+        bootInstaller = installer
+        legacyLayout = legacy
+        attachedInstaller = attachInstaller ? installer : nil
         vmConfig = config
         let vm = VZVirtualMachine(configuration: config)
         vm.delegate = self
@@ -205,7 +298,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     /// holds a partition table, the install is done: eject the installer and
     /// boot from the disk, in the same window.
     private func finishInstallIfNeeded() -> Bool {
-        guard bundle.config.kind == .linux, bundle.config.installMedia != nil, diskIsPartitioned() else { return false }
+        guard bundle.config.kind == .linux, bootInstaller != nil, diskIsPartitioned() else { return false }
         bundle.config.installMedia = nil
         try? bundle.save()
         showProgress("Installation finished. Starting from the disk…")
@@ -213,7 +306,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         Task {
             do {
                 try await Task.sleep(nanoseconds: 600_000_000)
-                try await makeVM().start()
+                try await makeVM(installer: bundle.config.installMedia, legacy: false).start()
                 showScreen()
             } catch { fail(error) }
         }
@@ -240,6 +333,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         if NetworkMode(old.network) != NetworkMode(new.network), let card = vm?.networkDevices.first {
             card.attachment = NetworkMode(new.network).attachment()
         }
+        if old.installMedia != new.installMedia { syncInstaller() }
         if SettingsModel.needsRestart(old, new), let vm, vm.state == .running || vm.state == .paused {
             restart(vm)
         }
@@ -296,14 +390,23 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
 
     /// Saves the machine's memory to the bundle so the next double-click resumes it.
     private func suspend(_ vm: VZVirtualMachine) async -> Bool {
-        guard let vmConfig, (try? vmConfig.validateSaveRestoreSupport()) != nil else { return false }
+        guard let vmConfig else { return false }
+        do { try vmConfig.validateSaveRestoreSupport() } catch {
+            Log.info("\(bundle.displayName): can't suspend: \(error)"); return false
+        }
         do {
+            // The framework can't restore a drive on the USB controller.
+            if !legacyLayout { await detachInstaller() }
             if vm.state == .running { try await vm.pause() }
             try await vm.saveMachineStateTo(url: bundle.stateURL)
+            Log.info("\(bundle.displayName): suspended (installer at boot: \(bootInstaller ?? "none"))")
+            if !legacyLayout {
+                try JSONEncoder().encode(SavedBoot(installer: bootInstaller)).write(to: savedBootURL)
+            }
             try await vm.stop()
             return true
         } catch {
-            NSLog("Terrarium: suspend failed: \(error)")
+            Log.info("suspend failed: \(error)")
             try? FileManager.default.removeItem(at: bundle.stateURL)
             if vm.state == .paused { try? await vm.resume() }
             return false
@@ -339,6 +442,13 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             },
             .separator(),
         ]
+        if bundle.config.kind == .linux {
+            if bundle.config.installMedia != nil {
+                items.append(NSMenuItem(title: "Eject Installer", key: "e") { [weak self] in self?.setInstaller(nil) })
+            } else {
+                items.append(NSMenuItem(title: "Attach Installer…") { [weak self] in self?.chooseInstaller() })
+            }
+        }
         if NetworkMode(bundle.config.network) == .shared {
             let ip = Networking.ipAddress(forMAC: bundle.config.macAddress)
             items.append(NSMenuItem(title: ip.map { "Copy IP Address (\($0))" } ?? "IP Address Not Assigned Yet",
@@ -357,7 +467,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
 
     // MARK: - Configuration
 
-    private func buildConfiguration() throws -> VZVirtualMachineConfiguration {
+    private func buildConfiguration(installer: String?, attachInstaller: Bool, legacy: Bool) throws -> VZVirtualMachineConfiguration {
         let c = bundle.config
         let config = VZVirtualMachineConfiguration()
         config.cpuCount = max(VZVirtualMachineConfiguration.minimumAllowedCPUCount,
@@ -369,7 +479,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             VZVirtioBlockDeviceConfiguration(attachment: try VZDiskImageStorageDeviceAttachment(
                 url: bundle.diskURL, readOnly: false, cachingMode: .automatic, synchronizationMode: .fsync)),
         ]
-        let (w, h) = VMSession.displaySize(c)
+        let (w, h) = VMSession.displaySize(c, installer: installer)
 
         switch c.kind {
         case .linux:
@@ -384,9 +494,18 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
                 ? VZEFIVariableStore(url: vars)
                 : try VZEFIVariableStore(creatingVariableStoreAt: vars)
             config.bootLoader = boot
-            if let iso = c.installMedia {
-                storage.append(VZUSBMassStorageDeviceConfiguration(attachment:
-                    try VZDiskImageStorageDeviceAttachment(url: URL(fileURLWithPath: iso), readOnly: true)))
+            let isoDrive = try (attachInstaller ? installer : nil).map {
+                VZUSBMassStorageDeviceConfiguration(attachment:
+                    try VZDiskImageStorageDeviceAttachment(url: URL(fileURLWithPath: $0), readOnly: true))
+            }
+            if #available(macOS 15, *), !legacy {
+                // The installer sits on a USB controller so it can be ejected
+                // and attached while the machine runs.
+                let usb = VZXHCIControllerConfiguration()
+                usb.usbDevices = isoDrive.map { [$0] } ?? []
+                config.usbControllers = [usb]
+            } else if let isoDrive {
+                storage.append(isoDrive)
             }
             let gpu = VZVirtioGraphicsDeviceConfiguration()
             gpu.scanouts = [VZVirtioGraphicsScanoutConfiguration(widthInPixels: w, heightInPixels: h)]
@@ -510,7 +629,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         bundle.config.memoryMiB = max(bundle.config.memoryMiB, req.minimumSupportedMemorySize / 1024 / 1024)
         try bundle.save()
 
-        let vm = try makeVM()
+        let vm = try makeVM(installer: nil, legacy: false)
         let installer = VZMacOSInstaller(virtualMachine: vm, restoringFromImageAt: ipsw)
         showProgress("Installing macOS \(image.operatingSystemVersion.string)…")
         let obs = installer.progress.observe(\.fractionCompleted) { [weak self] p, _ in

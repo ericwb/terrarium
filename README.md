@@ -40,13 +40,14 @@ Needs an Apple Silicon Mac, macOS 14+ and Xcode. Containers also need
   Settings*, ⌥-double-click it, or use File ▸ Machine Settings…. Change CPUs,
   memory, disk size (grow only), network, shared folders, installer and
   Rosetta; for containers, image, command, ports, environment and volumes.
-  Network changes apply live; others offer *Restart to Apply*.
+  Network and installer changes apply live; others offer *Restart to Apply*.
 - **Network:** *Shared with Mac (NAT)* (default; the Mac can reach the VM at
   its 192.168.64.x address, shown in Settings and Machine ▸ Copy IP Address)
   or *Disconnected*. *Bridged* needs Apple's restricted
   `com.apple.vm.networking` entitlement and appears only in builds signed with it.
-- **Machine menu / Dock menu:** Pause, Shut Down, Force Stop, Share Folder,
-  Eject Installer (Linux), Recreate Container.
+- **Machine menu / Dock menu:** Settings, Pause, Shut Down, Force Stop,
+  Eject Installer (⌘E, live) / Attach Installer… (Linux), Copy IP Address,
+  Recreate Container.
 - **Guest shuts down:** the app instance quits, like closing an app.
 
 ## Bundle layout
