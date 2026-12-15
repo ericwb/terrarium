@@ -253,18 +253,19 @@ struct SettingsView: View {
             }
         }
         if model.original.kind == .linux {
-            Section("Installer") {
+            Section("CD/DVD Drive") {
                 LabeledContent("Disc") {
                     HStack {
-                        Text(model.installMedia.map { ($0 as NSString).lastPathComponent } ?? "None")
+                        Text(model.installMedia.map { ($0 as NSString).lastPathComponent } ?? "Empty")
                             .foregroundStyle(model.installMedia == nil ? .secondary : .primary)
                             .lineLimit(1).truncationMode(.middle)
                         if model.installMedia != nil {
                             Button("Eject") { model.installMedia = nil }
                         } else {
-                            Button("Choose…") {
+                            Button("Insert Disc…") {
                                 let p = NSOpenPanel()
                                 p.allowedContentTypes = [UTType("public.iso-image")!]
+                                p.message = "Choose a disc image (.iso) to insert."
                                 if p.runModal() == .OK { model.installMedia = p.url?.path }
                             }
                         }

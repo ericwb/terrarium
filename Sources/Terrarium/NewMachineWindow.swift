@@ -194,7 +194,7 @@ struct NewMachineView: View {
                         Label(warning, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange).font(.callout)
                     }
-                    fileRow(label: "Installer", placeholder: "Choose an ARM64 .iso…", types: [UTType(filenameExtension: "iso") ?? .diskImage, .diskImage])
+                    fileRow(label: "Disc image", placeholder: "Choose an ARM64 install .iso…", types: [UTType(filenameExtension: "iso") ?? .diskImage, .diskImage])
                     resources(disk: true)
                     Toggle("Share my home folder", isOn: $model.shareHome)
                 case .macOS:
@@ -224,7 +224,7 @@ struct NewMachineView: View {
 
     private var hint: String {
         switch model.kind {
-        case .linux: return "The installer is ejected when it restarts."
+        case .linux: return "The disc is ejected when the installer restarts."
         case .macOS: return "Installs on first launch."
         case .container: return "Pulled on first launch."
         }

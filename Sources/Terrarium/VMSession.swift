@@ -224,6 +224,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     private func chooseInstaller() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.init("public.iso-image")!]
+        panel.message = "Choose a disc image (.iso) to insert."
         panel.beginSheetModal(for: window) { r in
             guard r == .OK, let url = panel.url else { return }
             self.setInstaller(url.path)
@@ -444,9 +445,9 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         ]
         if bundle.config.kind == .linux {
             if bundle.config.installMedia != nil {
-                items.append(NSMenuItem(title: "Eject Installer", key: "e") { [weak self] in self?.setInstaller(nil) })
+                items.append(NSMenuItem(title: "Eject Disc", key: "e") { [weak self] in self?.setInstaller(nil) })
             } else {
-                items.append(NSMenuItem(title: "Attach Installer…") { [weak self] in self?.chooseInstaller() })
+                items.append(NSMenuItem(title: "Insert Disc…") { [weak self] in self?.chooseInstaller() })
             }
         }
         if NetworkMode(bundle.config.network) == .shared {
