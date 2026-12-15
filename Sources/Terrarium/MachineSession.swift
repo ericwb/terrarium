@@ -27,6 +27,8 @@ protocol MachineSession: AnyObject {
     func snapshot() -> CGImage?
     /// Items for the Machine menu.
     func machineMenuItems() -> [NSMenuItem]
+    /// Saves new settings, applying what it can live and restarting for the rest.
+    func applySettings(_ config: MachineConfig)
 }
 
 extension NSMenuItem {

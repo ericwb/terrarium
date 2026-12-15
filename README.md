@@ -35,6 +35,16 @@ Needs an Apple Silicon Mac, macOS 14+ and Xcode. Containers also need
   icon to bring it back.
 - **Quit (⌘Q):** VMs are *suspended*. Memory is saved into the bundle and the
   next double-click resumes where you left off. Containers are stopped.
+- **Settings:** Machine ▸ Settings… (⌘,) while it runs; or, while it's off,
+  right-click it in Finder ▸ Quick Actions/Services ▸ *Terrarium Machine
+  Settings*, ⌥-double-click it, or use File ▸ Machine Settings…. Change CPUs,
+  memory, disk size (grow only), network, shared folders, installer and
+  Rosetta; for containers, image, command, ports, environment and volumes.
+  Network changes apply live; others offer *Restart to Apply*.
+- **Network:** *Shared with Mac (NAT)* (default; the Mac can reach the VM at
+  its 192.168.64.x address, shown in Settings and Machine ▸ Copy IP Address)
+  or *Disconnected*. *Bridged* needs Apple's restricted
+  `com.apple.vm.networking` entitlement and appears only in builds signed with it.
 - **Machine menu / Dock menu:** Pause, Shut Down, Force Stop, Share Folder,
   Eject Installer (Linux), Recreate Container.
 - **Guest shuts down:** the app instance quits, like closing an app.
@@ -48,8 +58,7 @@ Needs an Apple Silicon Mac, macOS 14+ and Xcode. Containers also need
     state.vzsave     saved memory while suspended
     preview.png      last screen frame
 
-Edit `config.json` while the machine is off to change resources. For
-containers, use Machine ▸ Recreate Container after editing.
+`config.json` can also be edited by hand while the machine is shut down.
 
 ## Notes
 
@@ -63,4 +72,3 @@ containers, use Machine ▸ Recreate Container after editing.
   there while the machine is shut down (not suspended).
 - Linux shared folders mount with `mount -t virtiofs terrarium /mnt/host`.
   Clipboard sharing works when `spice-vdagent` runs in the guest.
-- Networking is NAT. Bridged networking needs an Apple-granted entitlement.

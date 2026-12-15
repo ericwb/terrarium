@@ -1,0 +1,298 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import Virtualization
+
+/// Per-machine settings, like Get Info. Opened from Machine ▸ Settings… while
+/// a machine runs, by ⌥-double-clicking a machine in Finder, or from
+/// File ▸ Machine Settings….
+@MainActor
+final class SettingsWindowController: NSWindowController, NSWindowDelegate {
+    private let bundle: MachineBundle
+    private weak var session: MachineSession?
+    private let model: SettingsModel
+    var onClose: (() -> Void)?
+
+    init(bundle: MachineBundle, session: MachineSession?) {
+        self.bundle = bundle
+        self.session = session
+        model = SettingsModel(config: bundle.config, running: session?.state == .running || session?.state == .paused,
+                              diskBytes: (try? bundle.diskURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(UInt64.init) ?? 0)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 660),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.title = "\(bundle.displayName) Settings"
+        window.representedURL = bundle.url
+        window.isReleasedWhenClosed = false
+        super.init(window: window)
+        window.delegate = self
+        window.contentView = NSHostingView(rootView: SettingsView(model: model,
+            apply: { [weak self] in self?.apply() },
+            cancel: { [weak self] in self?.close() }))
+        if let parent = session?.window, parent.isVisible {
+            window.setFrameTopLeftPoint(NSPoint(x: parent.frame.midX - 240, y: parent.frame.maxY - 40))
+        } else { window.center() }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func windowWillClose(_ notification: Notification) { onClose?() }
+
+    private func apply() {
+        let new = model.result()
+        let old = bundle.config
+        // Changing a suspended machine's hardware means it can't resume.
+        if session == nil, bundle.exists("state.vzsave"), SettingsModel.needsRestart(old, new) {
+            let alert = NSAlert()
+            alert.messageText = "“\(bundle.displayName)” is suspended"
+            alert.informativeText = "These changes need a fresh start, so the suspended session will be discarded, like pulling the plug. Shut the machine down from inside first to avoid losing unsaved work."
+            alert.addButton(withTitle: "Discard Session and Apply")
+            alert.addButton(withTitle: "Cancel")
+            alert.alertStyle = .warning
+            alert.beginSheetModal(for: window!) { r in
+                guard r == .alertFirstButtonReturn else { return }
+                try? FileManager.default.removeItem(at: self.bundle.stateURL)
+                self.commit(new)
+            }
+            return
+        }
+        commit(new)
+    }
+
+    private func commit(_ new: MachineConfig) {
+        if let session {
+            session.applySettings(new)
+        } else {
+            var c = new
+            if c.kind == .container, SettingsModel.needsRestart(bundle.config, c) { c.needsRecreate = true }
+            bundle.config = c
+            do { try bundle.save() } catch { NSAlert(error: error).runModal(); return }
+        }
+        close()
+    }
+}
+
+@MainActor
+final class SettingsModel: ObservableObject {
+    let original: MachineConfig
+    let running: Bool
+    let minDiskGiB: Int
+
+    @Published var cpus: Int
+    @Published var memoryGiB: Int
+    @Published var diskGiB: Int
+    @Published var network: NetworkMode
+    @Published var sharedFolders: [String]
+    @Published var rosetta: Bool
+    @Published var installMedia: String?
+    // Containers
+    @Published var image: String
+    @Published var command: String
+    @Published var ports: String
+    @Published var env: String
+    @Published var volumes: String
+
+    init(config c: MachineConfig, running: Bool, diskBytes: UInt64) {
+        original = c
+        self.running = running
+        let gib = Int((diskBytes + (1 << 30) - 1) >> 30)
+        minDiskGiB = max(gib, Int(c.diskGiB ?? 0))
+        cpus = c.cpus
+        memoryGiB = max(1, Int(c.memoryMiB / 1024))
+        diskGiB = minDiskGiB
+        network = NetworkMode(c.network)
+        sharedFolders = c.sharedFolders ?? []
+        rosetta = c.rosetta ?? false
+        installMedia = c.installMedia
+        image = c.image ?? ""
+        command = (c.command ?? []).joined(separator: " ")
+        ports = (c.ports ?? []).joined(separator: ", ")
+        env = (c.env ?? []).joined(separator: ", ")
+        volumes = (c.volumes ?? []).joined(separator: ", ")
+    }
+
+    var isContainer: Bool { original.kind == .container }
+
+    func result() -> MachineConfig {
+        var c = original
+        c.cpus = cpus
+        // Keep exact MiB if the GB value wasn't touched.
+        if memoryGiB != Int(original.memoryMiB / 1024) { c.memoryMiB = UInt64(memoryGiB) * 1024 }
+        func list(_ s: String) -> [String]? {
+            let v = s.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            return v.isEmpty ? nil : v
+        }
+        if isContainer {
+            c.image = image.trimmingCharacters(in: .whitespaces)
+            let cmd = command.split(separator: " ").map(String.init)
+            c.command = cmd.isEmpty ? nil : cmd
+            c.ports = list(ports)
+            c.env = list(env)
+            c.volumes = list(volumes)
+        } else {
+            if diskGiB != minDiskGiB { c.diskGiB = UInt64(diskGiB) }
+            c.network = network == .shared ? nil : network.raw
+            c.sharedFolders = sharedFolders.isEmpty ? nil : sharedFolders
+            c.rosetta = rosetta ? true : nil
+            c.installMedia = installMedia
+        }
+        return c
+    }
+
+    var hasChanges: Bool { result() != original }
+
+    /// Changes that a running machine can't take live (everything but the network).
+    static func needsRestart(_ a: MachineConfig, _ b: MachineConfig) -> Bool {
+        var a = a, b = b
+        a.network = nil; b.network = nil
+        a.macAddress = nil; b.macAddress = nil
+        return a != b
+    }
+
+    var applyTitle: String {
+        guard running, Self.needsRestart(original, result()) else { return "Apply" }
+        return isContainer ? "Recreate and Restart" : "Restart to Apply"
+    }
+
+    var footnote: String? {
+        let restart = Self.needsRestart(original, result())
+        if isContainer && restart {
+            return "Applying recreates the container from its image. Changes made inside it are lost; files in mounted volumes are kept."
+        }
+        if running && restart { return "The machine shuts down and starts again with the new settings." }
+        if running && network != NetworkMode(original.network) { return "The network change takes effect immediately." }
+        return nil
+    }
+}
+
+extension MachineConfig: Equatable {
+    static func == (a: MachineConfig, b: MachineConfig) -> Bool {
+        let e = JSONEncoder(); e.outputFormatting = .sortedKeys
+        return (try? e.encode(a)) == (try? e.encode(b))
+    }
+}
+
+struct SettingsView: View {
+    @ObservedObject var model: SettingsModel
+    let apply: () -> Void
+    let cancel: () -> Void
+
+    private let maxMemory = max(2, Int(ProcessInfo.processInfo.physicalMemory >> 30) - 2)
+    private let cores = ProcessInfo.processInfo.activeProcessorCount
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section("Resources") {
+                    Stepper("CPUs: \(model.cpus)", value: $model.cpus, in: 1...cores)
+                    LabeledContent("Memory: \(model.memoryGiB) GB") {
+                        Slider(value: Binding(get: { Double(model.memoryGiB) }, set: { model.memoryGiB = Int($0.rounded()) }),
+                               in: 1...Double(maxMemory), step: 1).frame(width: 220)
+                    }
+                    if !model.isContainer {
+                        Stepper("Disk: \(model.diskGiB) GB", value: $model.diskGiB, in: model.minDiskGiB...4096, step: 8)
+                        if model.diskGiB > model.minDiskGiB {
+                            Text("The disk grows when the machine next starts. Then grow the partition inside the guest, e.g. with GNOME Disks or `growpart` and `resize2fs`.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if model.isContainer { containerSections } else { vmSections }
+            }
+            .formStyle(.grouped)
+
+            HStack(alignment: .top) {
+                if let note = model.footnote {
+                    Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                Button(model.applyTitle, action: apply).keyboardShortcut(.defaultAction).disabled(!model.hasChanges)
+            }
+            .padding([.horizontal, .bottom], 20)
+        }
+        .frame(width: 480)
+    }
+
+    @ViewBuilder private var vmSections: some View {
+        Section("Network") {
+            Picker("Connection", selection: $model.network) {
+                ForEach(Networking.choices.filter { if case .bridged = $0 { return Networking.canBridge }; return true },
+                        id: \.self) { Text($0.label).tag($0) }
+            }
+            if !Networking.canBridge {
+                Text("Bridged networking (the machine appearing on your network as its own device) needs Apple’s restricted networking entitlement, which this build doesn’t have.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let mac = model.original.macAddress {
+                LabeledContent("MAC address") { Text(mac).textSelection(.enabled).monospaced() }
+            }
+            if model.network == .shared, let ip = Networking.ipAddress(forMAC: model.original.macAddress) {
+                LabeledContent("IP address") {
+                    HStack {
+                        Text(ip).textSelection(.enabled).monospaced()
+                        Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(ip, forType: .string) }
+                            label: { Image(systemName: "doc.on.doc") }
+                            .buttonStyle(.borderless).help("Copy")
+                    }
+                }
+            }
+        }
+        Section("Shared Folders") {
+            ForEach(model.sharedFolders, id: \.self) { f in
+                HStack {
+                    Image(systemName: "folder")
+                    Text((f as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button { model.sharedFolders.removeAll { $0 == f } } label: { Image(systemName: "minus.circle.fill") }
+                        .buttonStyle(.borderless)
+                }
+            }
+            Button("Add Folder…") {
+                let p = NSOpenPanel()
+                p.canChooseDirectories = true; p.canChooseFiles = false; p.allowsMultipleSelection = true
+                if p.runModal() == .OK {
+                    for u in p.urls where !model.sharedFolders.contains(u.path) { model.sharedFolders.append(u.path) }
+                }
+            }
+            if model.original.kind == .linux {
+                Text("In the guest: `sudo mount -t virtiofs terrarium /mnt`").font(.caption).foregroundStyle(.secondary)
+                Toggle("Rosetta for Intel Linux programs", isOn: $model.rosetta)
+                    .disabled(VZLinuxRosettaDirectoryShare.availability != .installed)
+            } else {
+                Text("Shared folders appear in /Volumes/My Shared Files.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        if model.original.kind == .linux {
+            Section("Installer") {
+                LabeledContent("Disc") {
+                    HStack {
+                        Text(model.installMedia.map { ($0 as NSString).lastPathComponent } ?? "None")
+                            .foregroundStyle(model.installMedia == nil ? .secondary : .primary)
+                            .lineLimit(1).truncationMode(.middle)
+                        if model.installMedia != nil {
+                            Button("Eject") { model.installMedia = nil }
+                        } else {
+                            Button("Choose…") {
+                                let p = NSOpenPanel()
+                                p.allowedContentTypes = [UTType("public.iso-image")!]
+                                if p.runModal() == .OK { model.installMedia = p.url?.path }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var containerSections: some View {
+        Section("Container") {
+            TextField("Image", text: $model.image, prompt: Text("ubuntu:latest"))
+            TextField("Command", text: $model.command, prompt: Text("Image default"))
+        }
+        Section("Ports, Environment and Volumes") {
+            TextField("Ports", text: $model.ports, prompt: Text("8080:80, 5432:5432"))
+            TextField("Environment", text: $model.env, prompt: Text("KEY=value, OTHER=value"))
+            TextField("Volumes", text: $model.volumes, prompt: Text("/Users/me/src:/src"))
+        }
+    }
+}

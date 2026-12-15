@@ -27,6 +27,8 @@ struct MachineConfig: Codable {
     /// macOS guests: display density, chosen with the size on first boot.
     var displayPPI: Int?
     var macAddress: String?
+    /// "nat" (default when absent), "none", or "bridged:<interface>". See NetworkMode.
+    var network: String?
     /// Host folders shared with the guest (virtiofs). Linux mounts tag "terrarium";
     /// macOS guests see them under /Volumes/My Shared Files.
     var sharedFolders: [String]?
@@ -40,6 +42,8 @@ struct MachineConfig: Codable {
     var ports: [String]?
     var env: [String]?
     var volumes: [String]?
+    /// Set when settings changed: the container is rebuilt from its image on next start.
+    var needsRecreate: Bool?
 }
 
 enum TerrariumType {
@@ -79,6 +83,18 @@ final class MachineBundle {
     var diskURL: URL { file("disk.img") }
     var stateURL: URL { file("state.vzsave") }
     var previewURL: URL { file("preview.png") }
+
+    /// Grows the sparse disk image to `diskGiB` if it was enlarged in Settings.
+    /// Only call while the machine is stopped.
+    func growDiskIfNeeded() throws {
+        guard config.kind != .container, let gib = config.diskGiB else { return }
+        let want = gib * 1024 * 1024 * 1024
+        let have = UInt64((try diskURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        guard want > have else { return }
+        let h = try FileHandle(forWritingTo: diskURL)
+        try h.truncate(atOffset: want)
+        try h.close()
+    }
 
     func save() throws {
         let enc = JSONEncoder()

@@ -56,7 +56,12 @@ final class ContainerSession: NSObject, MachineSession, LocalProcessTerminalView
         }
         startedAt = Date()
         state = .preparing
-        terminal.startProcess(executable: "/bin/sh", args: ["-c", bootScript(cli: cli)],
+        let script = bootScript(cli: cli)
+        if bundle.config.needsRecreate == true {
+            bundle.config.needsRecreate = nil   // the script below rebuilds it
+            try? bundle.save()
+        }
+        terminal.startProcess(executable: "/bin/sh", args: ["-c", script],
                               environment: environment(), execName: "sh")
         // `container start` attaches once the machine is up; call it running then.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
@@ -92,6 +97,7 @@ final class ContainerSession: NSObject, MachineSession, LocalProcessTerminalView
           printf '\\033[2mStarting the container system…\\033[0m\\r\\n'
           \(C) system start --enable-kernel-install || exit 1
         fi
+        \(c.needsRecreate == true ? "\(C) delete --force \(N) >/dev/null 2>&1 || true" : ":")
         if ! \(C) inspect \(N) 2>/dev/null | grep -q '"id"'; then
           printf '\\033[2mCreating %s from %s…\\033[0m\\r\\n' \(N) \(q(c.image ?? "alpine:latest"))
           \(create.map(q).joined(separator: " ")) >/dev/null || exit 1
@@ -154,27 +160,52 @@ final class ContainerSession: NSObject, MachineSession, LocalProcessTerminalView
     private func recreate() {
         let alert = NSAlert()
         alert.messageText = "Recreate “\(bundle.displayName)”?"
-        alert.informativeText = "Changes made inside the container are lost. Its image, ports and volumes are read again from config.json."
+        alert.informativeText = "Changes made inside the container are lost. Files in mounted volumes are kept."
         alert.addButton(withTitle: "Recreate")
         alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: window) { [weak self] r in
-            guard r == .alertFirstButtonReturn, let self, let cli = self.cli else { return }
-            self.quitting = true
-            self.quitDone = { [weak self] in
-                guard let self else { return }
-                let p = Process()
-                p.executableURL = URL(fileURLWithPath: cli)
-                p.arguments = ["delete", "--force", self.containerName]
-                try? p.run(); p.waitUntilExit()
-                self.quitting = false
-                self.terminal.feed(text: "\u{1b}c")
-                self.start()
+            guard r == .alertFirstButtonReturn, let self else { return }
+            var c = self.bundle.config
+            c.needsRecreate = true
+            self.restart(with: c)
+        }
+    }
+
+    func applySettings(_ new: MachineConfig) {
+        var c = new
+        if SettingsModel.needsRestart(bundle.config, new) { c.needsRecreate = true }
+        guard c.needsRecreate == true, state == .running || state == .preparing else {
+            bundle.config = c
+            try? bundle.save()
+            return
+        }
+        restart(with: c)
+    }
+
+    /// Stops the container, saves the new settings and starts it again; the
+    /// boot script rebuilds it when `needsRecreate` is set.
+    private func restart(with config: MachineConfig) {
+        bundle.config = config
+        try? bundle.save()
+        quitting = true
+        quitDone = { [weak self] in
+            guard let self else { return }
+            self.quitting = false
+            self.terminal.feed(text: "\u{1b}c")
+            self.start()
+        }
+        if terminal.process.running, let cli {
+            state = .stopping
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: cli)
+            p.arguments = ["stop", containerName]
+            try? p.run()
+            // If stop doesn't end the attached session, end it ourselves.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+                if self?.terminal.process.running == true { self?.terminal.process.terminate() }
             }
-            if self.terminal.process.running {
-                self.terminal.process.terminate()
-            } else {
-                self.quitDone?(); self.quitDone = nil
-            }
+        } else {
+            quitDone?(); quitDone = nil
         }
     }
 

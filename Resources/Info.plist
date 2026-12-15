@@ -15,6 +15,17 @@
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSSupportsAutomaticTermination</key><false/>
 	<key>NSSupportsSuddenTermination</key><false/>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key><dict><key>default</key><string>Terrarium Machine Settings</string></dict>
+			<key>NSMessage</key><string>machineSettings</string>
+			<key>NSPortName</key><string>Terrarium</string>
+			<key>NSRequiredContext</key><dict/>
+			<key>NSSendTypes</key><array><string>public.file-url</string></array>
+			<key>NSSendFileTypes</key><array><string>local.terrarium.vm</string><string>local.terrarium.container</string></array>
+		</dict>
+	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

@@ -16,6 +16,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     private let progress = ProgressModel()
     private var stateObservation: NSKeyValueObservation?
     private var quitting = false
+    private var restarting = false
     private let grabber = ScreenGrabber()
 
     init(bundle: MachineBundle) {
@@ -118,6 +119,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             if bundle.config.kind == .macOS && bundle.config.installed != true {
                 try await installMacOS()
             }
+            try bundle.growDiskIfNeeded()
             let vm = try makeVM()
             if FileManager.default.fileExists(atPath: bundle.stateURL.path) {
                 progress.phase = "Resuming…"
@@ -192,7 +194,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     nonisolated func guestDidStop(_ virtualMachine: VZVirtualMachine) {
         Task { @MainActor in
             self.state = .stopped
-            if self.quitting { return }
+            if self.quitting || self.restarting { return }
             if self.finishInstallIfNeeded() { return }
             self.onFinished?(false)
         }
@@ -207,11 +209,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         bundle.config.installMedia = nil
         try? bundle.save()
         showProgress("Installation finished. Starting from the disk…")
-        let size = VMSession.windowSize(bundle.config)
-        window.contentAspectRatio = size
-        let top = window.frame.maxY
-        window.setContentSize(size)
-        window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top))
+        fitWindowToDisplay()
         Task {
             do {
                 try await Task.sleep(nanoseconds: 600_000_000)
@@ -220,6 +218,45 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             } catch { fail(error) }
         }
         return true
+    }
+
+    /// Resizes the window to the guest display's shape (it changes when the
+    /// Linux installer is attached or ejected).
+    private func fitWindowToDisplay() {
+        let size = VMSession.windowSize(bundle.config)
+        if bundle.config.kind != .macOS { window.contentAspectRatio = size }
+        let top = window.frame.maxY
+        window.setContentSize(size)
+        window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top))
+    }
+
+    // MARK: - Settings
+
+    func applySettings(_ new: MachineConfig) {
+        let old = bundle.config
+        bundle.config = new
+        do { try bundle.save() } catch { NSAlert(error: error).beginSheetModal(for: window); return }
+        // The network can change on a running machine: re-plug the card.
+        if NetworkMode(old.network) != NetworkMode(new.network), let card = vm?.networkDevices.first {
+            card.attachment = NetworkMode(new.network).attachment()
+        }
+        if SettingsModel.needsRestart(old, new), let vm, vm.state == .running || vm.state == .paused {
+            restart(vm)
+        }
+    }
+
+    /// Shuts the guest down cleanly (forcing after 30 s) and boots it again
+    /// with the current settings, in the same window.
+    private func restart(_ vm: VZVirtualMachine) {
+        restarting = true
+        showProgress("Restarting with new settings…")
+        Task {
+            if vm.state == .paused { try? await vm.resume() }
+            await shutDown(vm, timeout: 30)
+            restarting = false
+            fitWindowToDisplay()
+            await boot()
+        }
     }
 
     /// True when the disk has an MBR or GPT header, i.e. something installed onto it.
@@ -302,46 +339,15 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             },
             .separator(),
         ]
-        if bundle.config.kind == .linux {
-            if bundle.config.installMedia != nil {
-                items.append(NSMenuItem(title: "Eject Installer (next boot)") { [weak self] in
-                    guard let self else { return }
-                    self.bundle.config.installMedia = nil
-                    try? self.bundle.save()
-                })
-            } else {
-                items.append(NSMenuItem(title: "Attach Installer… (next boot)") { [weak self] in
-                    self?.chooseInstaller()
-                })
-            }
+        if NetworkMode(bundle.config.network) == .shared {
+            let ip = Networking.ipAddress(forMAC: bundle.config.macAddress)
+            items.append(NSMenuItem(title: ip.map { "Copy IP Address (\($0))" } ?? "IP Address Not Assigned Yet",
+                                    enabled: ip != nil) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(ip ?? "", forType: .string)
+            })
         }
-        items.append(NSMenuItem(title: "Share Folder…") { [weak self] in self?.chooseSharedFolder() })
         return items
-    }
-
-    private func chooseInstaller() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.init("public.iso-image")!]
-        panel.message = "The installer is attached from the machine's next boot."
-        panel.beginSheetModal(for: window) { r in
-            guard r == .OK, let url = panel.url else { return }
-            self.bundle.config.installMedia = url.path
-            try? self.bundle.save()
-        }
-    }
-
-    private func chooseSharedFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.message = "The folder is shared with the guest from its next boot."
-        panel.beginSheetModal(for: window) { r in
-            guard r == .OK, let url = panel.url else { return }
-            var folders = self.bundle.config.sharedFolders ?? []
-            if !folders.contains(url.path) { folders.append(url.path) }
-            self.bundle.config.sharedFolders = folders
-            try? self.bundle.save()
-        }
     }
 
     func snapshot() -> CGImage? {
@@ -421,7 +427,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         config.storageDevices = storage
 
         let net = VZVirtioNetworkDeviceConfiguration()
-        net.attachment = VZNATNetworkDeviceAttachment()
+        net.attachment = NetworkMode(c.network).attachment()
         if let s = c.macAddress, let mac = VZMACAddress(string: s) {
             net.macAddress = mac
         } else {

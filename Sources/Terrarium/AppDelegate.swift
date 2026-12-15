@@ -11,11 +11,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var session: MachineSession?
     private var preview: DockPreview?
     private var creator: NewMachineWindowController?
+    private var settings: [URL: SettingsWindowController] = [:]
     private var handledOpen = false
     private let machineMenu = NSMenu(title: "Machine")
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         buildMainMenu()
+        NSApp.servicesProvider = self   // Finder ▸ Services ▸ Terrarium Machine Settings
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -23,6 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--open"), i + 1 < args.count {
             open(URL(fileURLWithPath: args[i + 1]))
+        }
+        if let i = args.firstIndex(of: "--settings"), i + 1 < args.count {
+            showSettings(for: URL(fileURLWithPath: args[i + 1]))
         }
         // Give a Finder open event a moment to arrive before offering "New Machine".
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
@@ -48,9 +53,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
 
+        // ⌥-double-click: change settings instead of starting.
+        if NSEvent.modifierFlags.contains(.option) {
+            showSettings(for: bundle.url)
+            return
+        }
+
         // Already running somewhere? Bring that process forward.
         if let pid = bundle.runningOwnerPID() {
-            if pid == getpid() { session?.window.makeKeyAndOrderFront(nil); NSApp.activate() }
+            if pid == getpid() {
+                (settings[bundle.url]?.window ?? session?.window)?.makeKeyAndOrderFront(nil)
+                NSApp.activate()
+            }
             else { NSRunningApplication(processIdentifier: pid)?.activate(); quitIfIdle() }
             return
         }
@@ -90,7 +104,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func quitIfIdle() {
-        if session == nil && creator == nil { NSApp.terminate(nil) }
+        if session == nil && creator == nil && settings.isEmpty { NSApp.terminate(nil) }
+    }
+
+    // MARK: - Settings
+
+    func showSettings(for url: URL) {
+        let url = url.standardizedFileURL
+        handledOpen = true
+        if let existing = settings[url] { existing.showWindow(nil); NSApp.activate(); return }
+        if let session, session.bundle.url == url {
+            present(SettingsWindowController(bundle: session.bundle, session: session), for: url, lock: nil)
+            return
+        }
+        let bundle: MachineBundle
+        do { bundle = try MachineBundle(url: url) } catch { NSAlert(error: error).runModal(); quitIfIdle(); return }
+        if let pid = bundle.runningOwnerPID(), pid != getpid() {
+            // Running in another Terrarium: its own Machine ▸ Settings… applies changes live.
+            NSRunningApplication(processIdentifier: pid)?.activate()
+            let alert = NSAlert()
+            alert.messageText = "“\(bundle.displayName)” is running"
+            alert.informativeText = "Use Machine ▸ Settings… (⌘,) in its window to change its settings."
+            alert.runModal()
+            quitIfIdle()
+            return
+        }
+        // Hold the machine's lock while editing so it can't start underneath us.
+        guard bundle.acquireLock() else { return }
+        present(SettingsWindowController(bundle: bundle, session: nil), for: url, lock: bundle)
+    }
+
+    private func present(_ c: SettingsWindowController, for url: URL, lock: MachineBundle?) {
+        settings[url] = c
+        c.onClose = { [weak self] in
+            lock?.releaseLock()
+            self?.settings[url] = nil
+            DispatchQueue.main.async { self?.quitIfIdle() }
+        }
+        c.showWindow(nil)
+        NSApp.activate()
+    }
+
+    /// ⌘, : this machine's settings, or pick a machine when none is running here.
+    @objc func openMachineSettings(_ sender: Any?) {
+        if let session { showSettings(for: session.bundle.url); return }
+        chooseMachineForSettings(sender)
+    }
+
+    @objc func chooseMachineForSettings(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [TerrariumType.vm, TerrariumType.container]
+        panel.treatsFilePackagesAsDirectories = false
+        panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Machines")
+        panel.message = "Choose a machine to change its settings."
+        if panel.runModal() == .OK, let url = panel.url { showSettings(for: url) }
+    }
+
+    /// Services entry point (NSServices in Info.plist).
+    @objc func machineSettings(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        let urls = pboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        for url in urls { showSettings(for: url) }
     }
 
     func showCreator(installer: URL? = nil) {
@@ -149,6 +222,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Settings…", action: #selector(openMachineSettings(_:)), keyEquivalent: ",")
+        appMenu.addItem(.separator())
+        let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
+        services.submenu = NSMenu(title: "Services")
+        NSApp.servicesMenu = services.submenu
+        appMenu.addItem(services)
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide \(appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let hideOthers = appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         hideOthers.keyEquivalentModifierMask = [.command, .option]
@@ -162,6 +242,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let fileMenu = NSMenu(title: "File")
         fileMenu.addItem(withTitle: "New Machine…", action: #selector(newMachine(_:)), keyEquivalent: "n")
         fileMenu.addItem(withTitle: "Show in Finder", action: #selector(showInFinder(_:)), keyEquivalent: "r")
+        fileMenu.addItem(withTitle: "Machine Settings…", action: #selector(chooseMachineForSettings(_:)), keyEquivalent: "")
         fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         fileItem.submenu = fileMenu
@@ -203,6 +284,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(withTitle: "New Machine…", action: #selector(newMachine(_:)), keyEquivalent: "")
             return
         }
+        menu.addItem(withTitle: "Settings…", action: #selector(openMachineSettings(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
         for item in session.machineMenuItems() { menu.addItem(item) }
     }
 
