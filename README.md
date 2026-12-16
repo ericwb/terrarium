@@ -13,16 +13,44 @@ thumbnail of its screen, and its Finder icon keeps the last frame after it stops
 
 ## Build
 
-Needs an Apple Silicon Mac, macOS 14+ and Xcode. Containers also need
+Needs macOS 14+ and Xcode. Containers also need
 [apple/container](https://github.com/apple/container).
 
-    scripts/build.sh           # builds, signs and registers build/Terrarium.app
-    scripts/build.sh install   # same, installed to ~/Applications
+    scripts/build.sh                 # builds, signs and registers build/Terrarium.app
+    scripts/build.sh install         # same, installed to ~/Applications
+    ARCH=x86_64 scripts/build.sh     # Intel build → build/x86_64/Terrarium.app
+    scripts/verify-app.sh build/x86_64/Terrarium.app x86_64   # check arch, signature, entitlement
+
+### Apple silicon and Intel
+
+| | Apple silicon | Intel |
+|---|---|---|
+| Linux VMs | ARM64 guests | x86_64 guests |
+| macOS VMs | ✓ | — |
+| Suspend on quit, resume on open | ✓ | — (quitting shuts the VM down) |
+| Rosetta for Intel Linux programs | ✓ | — |
+| Containers | ✓ | — |
+
+On Intel Macs the wizard only offers Linux, and its architecture warning flags
+ARM64 ISOs instead of x86_64 ones.
+
+### CI and releases
+
+- **CI** (`.github/workflows/ci.yml`) builds and verifies both architectures on
+  every push to `main` and every pull request. Each run keeps
+  `Terrarium-arm64.zip` and `Terrarium-x86_64.zip` as artifacts for 14 days.
+- **Release** (`.github/workflows/release.yml`): push a tag to publish both zips
+  (with SHA-256 checksums) as a GitHub Release:
+
+      git tag v0.1.0 && git push origin v0.1.0
+
+  Builds are ad-hoc signed and not notarized; after downloading, run
+  `xattr -dr com.apple.quarantine Terrarium.app` once.
 
 ## Using it
 
-- **New VM from an installer:** open an ARM64 Linux `.iso` (or a macOS
-  `.ipsw`) with Terrarium. Choose File ▸ Open With ▸ Terrarium, or make Terrarium the
+- **New VM from an installer:** open a Linux `.iso` for your Mac's architecture
+  (ARM64 on Apple silicon, x86_64 on Intel), or a macOS `.ipsw` (Apple silicon) with Terrarium. Choose File ▸ Open With ▸ Terrarium, or make Terrarium the
   default with Get Info ▸ Open with ▸ Change All, and then a plain
   double-click works. A short wizard asks for name, CPUs, memory and disk,
   saves a `.terrarium`, and boots the installer. When the installer restarts,

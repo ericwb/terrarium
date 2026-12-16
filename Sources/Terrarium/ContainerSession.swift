@@ -48,6 +48,11 @@ final class ContainerSession: NSObject, MachineSession, LocalProcessTerminalView
     func start() {
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(terminal)
+        guard Host.isAppleSilicon else {
+            terminal.feed(text: "Containers need a Mac with Apple silicon: Apple’s container runtime doesn’t run on Intel Macs.\r\n")
+            state = .stopped
+            return
+        }
         guard let cli else {
             terminal.feed(text: "Terrarium runs containers with Apple’s `container` tool, which isn’t installed.\r\n"
                 + "Get it from https://github.com/apple/container/releases and double-click this machine again.\r\n")

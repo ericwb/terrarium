@@ -95,11 +95,13 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
 
         switch bundle.config.kind {
         case .macOS:
+            #if arch(arm64)
             // A Retina display matching the host screen's density.
             let d = screen.map { VZMacGraphicsDisplayConfiguration(for: $0, sizeInPoints: points) }
             bundle.config.displayWidth = d?.widthInPixels ?? Int(points.width * 2)
             bundle.config.displayHeight = d?.heightInPixels ?? Int(points.height * 2)
             bundle.config.displayPPI = d?.pixelsPerInch ?? 144
+            #endif
         default:
             break
         }
@@ -135,6 +137,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
                 try await installMacOS()
             }
             try bundle.growDiskIfNeeded()
+            #if arch(arm64)   // save/restore needs Apple silicon
             if FileManager.default.fileExists(atPath: bundle.stateURL.path) {
                 // Resume into the exact configuration the machine was saved with.
                 var installer = bundle.config.installMedia
@@ -162,6 +165,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
                     clearSavedState()
                 }
             }
+            #endif
             let vm = try makeVM(installer: bundle.config.installMedia, legacy: false)
             try await vm.start()
             showScreen()
@@ -391,6 +395,9 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
 
     /// Saves the machine's memory to the bundle so the next double-click resumes it.
     private func suspend(_ vm: VZVirtualMachine) async -> Bool {
+        #if !arch(arm64)
+        return false   // Intel Macs can't save VM state: quitting shuts down instead
+        #else
         guard let vmConfig else { return false }
         do { try vmConfig.validateSaveRestoreSupport() } catch {
             Log.info("\(bundle.displayName): can't suspend: \(error)"); return false
@@ -412,6 +419,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             if vm.state == .paused { try? await vm.resume() }
             return false
         }
+        #endif
     }
 
     private func shutDown(_ vm: VZVirtualMachine, timeout: TimeInterval) async {
@@ -525,6 +533,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             config.consoleDevices = [console]
 
         case .macOS:
+            #if arch(arm64)
             let platform = VZMacPlatformConfiguration()
             guard let model = VZMacHardwareModel(dataRepresentation: try Data(contentsOf: bundle.file("hardware.model"))),
                   let mid = VZMacMachineIdentifier(dataRepresentation: try Data(contentsOf: bundle.file("machine.id")))
@@ -540,6 +549,9 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             config.graphicsDevices = [gpu]
             config.keyboards = [VZMacKeyboardConfiguration()]
             config.pointingDevices = [VZMacTrackpadConfiguration(), VZUSBScreenCoordinatePointingDeviceConfiguration()]
+            #else
+            throw VMError("macOS virtual machines need a Mac with Apple silicon.")
+            #endif
 
         case .container:
             throw VMError("Containers don’t run as virtual machines.")
@@ -580,11 +592,13 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             fs.share = VZMultipleDirectoryShare(directories: dirs)
             shares.append(fs)
         }
+        #if arch(arm64)
         if c.kind == .linux, c.rosetta == true, VZLinuxRosettaDirectoryShare.availability == .installed {
             let fs = VZVirtioFileSystemDeviceConfiguration(tag: "rosetta")
             fs.share = try VZLinuxRosettaDirectoryShare()
             shares.append(fs)
         }
+        #endif
         config.directorySharingDevices = shares
 
         try config.validate()
@@ -601,6 +615,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     // MARK: - macOS installation (first boot)
 
     private func installMacOS() async throws {
+        #if arch(arm64)
         state = .preparing
         var ipsw: URL
         var downloaded = false
@@ -645,6 +660,9 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         if downloaded { try? FileManager.default.removeItem(at: ipsw) }
         progress.fraction = nil
         progress.phase = "Starting…"
+        #else
+        throw VMError("macOS virtual machines need a Mac with Apple silicon.")
+        #endif
     }
 }
 
@@ -658,6 +676,7 @@ extension OperatingSystemVersion {
     var string: String { patchVersion == 0 ? "\(majorVersion).\(minorVersion)" : "\(majorVersion).\(minorVersion).\(patchVersion)" }
 }
 
+#if arch(arm64)
 extension VZMacOSRestoreImage {
     static var latestSupported: VZMacOSRestoreImage {
         get async throws {
@@ -672,6 +691,7 @@ extension VZMacOSRestoreImage {
         }
     }
 }
+#endif
 
 // MARK: - Progress UI (installs, downloads)
 

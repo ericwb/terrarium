@@ -333,12 +333,14 @@ struct SettingsView: View {
                  ? "In the guest: sudo mount -t virtiofs terrarium /mnt"
                  : "Shared folders appear in /Volumes/My Shared Files.")
         }
+        #if arch(arm64)
         if model.original.kind == .linux {
             Section {
                 Toggle("Rosetta for Intel Linux programs", isOn: $model.rosetta)
                     .disabled(VZLinuxRosettaDirectoryShare.availability != .installed)
             }
         }
+        #endif
     }
 
     // MARK: Container tabs

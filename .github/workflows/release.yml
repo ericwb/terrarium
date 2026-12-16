@@ -1,0 +1,82 @@
+name: Release
+
+# Push a tag like v0.2.0 to build both architectures and publish a GitHub
+# Release with Terrarium-arm64.zip and Terrarium-x86_64.zip attached.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build and release, e.g. v0.2.0
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.label }})
+    runs-on: macos-26
+    strategy:
+      matrix:
+        include:
+          - arch: arm64
+            label: Apple silicon
+          - arch: x86_64
+            label: Intel
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Build
+        env:
+          ARCH: ${{ matrix.arch }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: VERSION="${TAG#v}" scripts/build.sh
+
+      - name: Verify
+        run: scripts/verify-app.sh build/${{ matrix.arch }}/Terrarium.app ${{ matrix.arch }}
+
+      - name: Package
+        run: |
+          ditto -c -k --keepParent build/${{ matrix.arch }}/Terrarium.app Terrarium-${{ matrix.arch }}.zip
+          shasum -a 256 Terrarium-${{ matrix.arch }}.zip > Terrarium-${{ matrix.arch }}.zip.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Terrarium-${{ matrix.arch }}
+          path: Terrarium-${{ matrix.arch }}.zip*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        run: |
+          ls -l dist
+          cat > notes.md <<'NOTES'
+          **Downloads**
+          - `Terrarium-arm64.zip`: Macs with Apple silicon (M-series). Linux and macOS VMs, containers, suspend/resume.
+          - `Terrarium-x86_64.zip`: Intel Macs. x86_64 Linux VMs only.
+
+          These builds are ad-hoc signed, not notarized. After unzipping, clear the download quarantine once:
+          `xattr -dr com.apple.quarantine Terrarium.app`
+          NOTES
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "Terrarium $TAG" \
+              --notes-file notes.md --generate-notes
+          fi
