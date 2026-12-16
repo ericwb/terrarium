@@ -20,9 +20,11 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         window.delegate = self
         let model = self.model
-        window.contentView = NSHostingView(rootView: NewMachineView(model: model,
+        let host = NSHostingController(rootView: NewMachineView(model: model,
             create: { [weak self] in self?.create(model) },
             cancel: { [weak self] in self?.close() }))
+        host.sizingOptions = [.preferredContentSize]   // the window fits the form; no scrolling
+        window.contentViewController = host
         window.center()
     }
 
@@ -49,7 +51,13 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
         panel.beginSheetModal(for: window) { [weak self] r in
             guard r == .OK, let url = panel.url, let self else { return }
             do {
-                try MachineBundle.create(at: url, config: m.config())
+                let config = m.config()
+                let bundle = try MachineBundle.create(at: url, config: config)
+                if config.cloudImage != nil {
+                    try CloudInit(user: m.user, password: m.password,
+                                  hostname: CloudInit.hostname(for: url.deletingPathExtension().lastPathComponent),
+                                  instanceID: config.id).writeSeed(to: bundle.file("seed.iso"))
+                }
                 // Give the new file a placeholder icon until it has a screen to show.
                 let icon = PreviewTileView.render(image: nil, kind: m.config().kind, state: nil, size: 512)
                 NSWorkspace.shared.setIcon(icon, forFile: url.path, options: [])
@@ -65,13 +73,24 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
 
 @MainActor
 final class NewMachineModel: ObservableObject {
+    enum LinuxSource: Hashable { case ready, disc }
+
     @Published var kind: MachineKind = .linux {
         didSet {
             installMedia = nil
             if name.isEmpty || defaultNames.contains(name) { name = defaultName }
         }
     }
-    @Published var name = "Linux"
+    @Published var source: LinuxSource = .ready {
+        didSet { if name.isEmpty || defaultNames.contains(name) { name = defaultName } }
+    }
+    @Published var cloudImage: CloudImage = CloudImage.catalog[0] {
+        didSet { if name.isEmpty || defaultNames.contains(name) { name = defaultName } }
+    }
+    @Published var user = CloudInit.defaultUser()
+    @Published var password = ""
+    @Published var confirmPassword = ""
+    @Published var name = CloudImage.catalog[0].shortName
     @Published var cpus = min(4, ProcessInfo.processInfo.activeProcessorCount)
     @Published var memoryGiB = 4
     @Published var diskGiB = 64
@@ -86,6 +105,7 @@ final class NewMachineModel: ObservableObject {
     func prefill(installer url: URL) {
         let isMac = url.pathExtension.lowercased() == "ipsw"
         kind = isMac ? .macOS : .linux
+        source = .disc
         installMedia = url          // after `kind`, whose didSet clears it
         fromInstaller = true
         name = isMac ? Self.macName(url) : Self.linuxName(url)
@@ -123,10 +143,10 @@ final class NewMachineModel: ObservableObject {
         }
     }
 
-    private let defaultNames = ["Linux", "macOS", "Container", "ubuntu"]
+    private let defaultNames = ["Linux", "macOS", "Container", "ubuntu"] + CloudImage.catalog.map(\.shortName)
     private var defaultName: String {
         switch kind {
-        case .linux: return "Linux"
+        case .linux: return source == .ready ? cloudImage.shortName : "Linux"
         case .macOS: return "macOS"
         case .container: return "Container"
         }
@@ -134,10 +154,18 @@ final class NewMachineModel: ObservableObject {
 
     var canCreate: Bool {
         switch kind {
-        case .linux: return installMedia != nil
+        case .linux: return source == .ready ? accountProblem == nil : installMedia != nil
         case .macOS: return true
         case .container: return !image.trimmingCharacters(in: .whitespaces).isEmpty
         }
+    }
+
+    /// Why the ready-made account can't be created yet (nil when it can).
+    var accountProblem: String? {
+        if !CloudInit.isValidUser(user) { return "User names use lower-case letters, digits, - and _." }
+        if password.isEmpty { return "Choose a password (used to log in and for sudo)." }
+        if password != confirmPassword { return "The passwords don’t match." }
+        return nil
     }
 
     func config() -> MachineConfig {
@@ -145,7 +173,11 @@ final class NewMachineModel: ObservableObject {
         switch kind {
         case .linux, .macOS:
             c.diskGiB = UInt64(diskGiB)
-            c.installMedia = installMedia?.path
+            if kind == .linux && source == .ready {
+                c.cloudImage = cloudImage.id
+            } else {
+                c.installMedia = installMedia?.path
+            }
             if shareHome { c.sharedFolders = [NSHomeDirectory()] }
         case .container:
             c.image = image.trimmingCharacters(in: .whitespaces)
@@ -194,21 +226,46 @@ struct NewMachineView: View {
             }
 
             Form {
-                TextField("Name", text: $model.name)
                 switch model.kind {
                 case .linux:
-                    if let warning = model.architectureWarning {
-                        Label(warning, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange).font(.callout)
+                    Section {
+                        TextField("Name", text: $model.name)
+                        if !model.fromInstaller {
+                            Picker("Start from", selection: $model.source) {
+                                Text("Ready-made image").tag(NewMachineModel.LinuxSource.ready)
+                                Text("Install from disc").tag(NewMachineModel.LinuxSource.disc)
+                            }
+                        }
+                        if model.source == .ready {
+                            Picker("Distribution", selection: $model.cloudImage) {
+                                ForEach(CloudImage.catalog) { Text($0.name).tag($0) }
+                            }
+                        } else {
+                            if let warning = model.architectureWarning {
+                                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.orange).font(.callout)
+                            }
+                            fileRow(label: "Disc image", placeholder: "Choose an \(Host.guestArchitecture) install .iso…", types: [UTType(filenameExtension: "iso") ?? .diskImage, .diskImage])
+                        }
                     }
-                    fileRow(label: "Disc image", placeholder: "Choose an \(Host.guestArchitecture) install .iso…", types: [UTType(filenameExtension: "iso") ?? .diskImage, .diskImage])
-                    resources(disk: true)
-                    Toggle("Share my home folder", isOn: $model.shareHome)
+                    if model.source == .ready {
+                        Section("Account") {
+                            TextField("User name", text: $model.user)
+                            SecureField("Password", text: $model.password, prompt: Text("For login and sudo"))
+                            SecureField("Confirm", text: $model.confirmPassword, prompt: Text("Type it again"))
+                        }
+                    }
+                    Section("Resources") {
+                        resources(disk: true)
+                        Toggle("Share my home folder", isOn: $model.shareHome)
+                    }
                 case .macOS:
+                    TextField("Name", text: $model.name)
                     fileRow(label: "Restore image", placeholder: "Latest macOS (downloads ~15 GB)", types: [UTType(filenameExtension: "ipsw") ?? .data])
                     resources(disk: true)
                     Toggle("Share my home folder", isOn: $model.shareHome)
                 case .container:
+                    TextField("Name", text: $model.name)
                     TextField("Image", text: $model.image, prompt: Text("ubuntu:latest"))
                     TextField("Command", text: $model.command, prompt: Text("Image default"))
                     TextField("Ports", text: $model.ports, prompt: Text("8080:80, 5432:5432"))
@@ -217,12 +274,14 @@ struct NewMachineView: View {
                 }
             }
             .formStyle(.grouped)
+            .scrollDisabled(true)
+            .fixedSize(horizontal: false, vertical: true)
 
             HStack {
-                Text(hint).font(.callout).foregroundStyle(.secondary)
+                Text(hint).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button(model.fromInstaller ? "Create & Start…" : "Create…", action: create).keyboardShortcut(.defaultAction).disabled(!model.canCreate)
+                Button(model.fromInstaller || (model.kind == .linux && model.source == .ready) ? "Create & Start…" : "Create…", action: create).keyboardShortcut(.defaultAction).disabled(!model.canCreate)
             }
             .padding([.horizontal, .bottom], 20)
         }
@@ -231,7 +290,15 @@ struct NewMachineView: View {
 
     private var hint: String {
         switch model.kind {
-        case .linux: return "The disc is ejected when the installer restarts."
+        case .linux:
+            guard model.source == .ready else { return "The disc is ejected when the installer restarts." }
+            if model.password.isEmpty || model.accountProblem == nil {
+                let keys = CloudInit.hostSSHKeyNames()
+                let ssh = keys.isEmpty ? "" : " Adds your SSH key\(keys.count == 1 ? "" : "s")."
+                let dl = model.cloudImage.isCached ? "Already downloaded." : "Downloads ~\(model.cloudImage.downloadMB) MB once."
+                return dl + ssh
+            }
+            return model.accountProblem ?? ""
         case .macOS: return "Installs on first launch."
         case .container: return "Pulled on first launch."
         }

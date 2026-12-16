@@ -136,6 +136,9 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             if bundle.config.kind == .macOS && bundle.config.installed != true {
                 try await installMacOS()
             }
+            if bundle.config.kind == .linux, bundle.config.cloudImage != nil, bundle.config.installed != true {
+                try await prepareCloudImage()
+            }
             try bundle.growDiskIfNeeded()
             #if arch(arm64)   // save/restore needs Apple silicon
             if FileManager.default.fileExists(atPath: bundle.stateURL.path) {
@@ -488,6 +491,12 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             VZVirtioBlockDeviceConfiguration(attachment: try VZDiskImageStorageDeviceAttachment(
                 url: bundle.diskURL, readOnly: false, cachingMode: .automatic, synchronizationMode: .fsync)),
         ]
+        if bundle.exists("seed.iso") {
+            // Ready-made Linux: cloud-init's settings disc. Always attached, so
+            // cloud-init keeps seeing the same machine and doesn't redo setup.
+            storage.append(VZVirtioBlockDeviceConfiguration(attachment: try VZDiskImageStorageDeviceAttachment(
+                url: bundle.file("seed.iso"), readOnly: true)))
+        }
         let (w, h) = VMSession.displaySize(c, installer: installer)
 
         switch c.kind {
@@ -610,6 +619,28 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         let v = create()
         try data(v).write(to: bundle.file(name))
         return v
+    }
+
+    // MARK: - Ready-made Linux (first boot)
+
+    private func prepareCloudImage() async throws {
+        guard let image = CloudImage.named(bundle.config.cloudImage) else {
+            throw VMError("This machine was made from an image Terrarium no longer knows (\(bundle.config.cloudImage ?? "?")).")
+        }
+        state = .preparing
+        if !image.isCached {
+            showProgress("Downloading \(image.name)…")
+            try await Downloader(progress: progress).download(image.url, to: image.cachedURL)
+        }
+        progress.fraction = nil
+        showProgress("Preparing the disk…")
+        let disk = bundle.diskURL
+        let bytes = (bundle.config.diskGiB ?? 64) * 1024 * 1024 * 1024
+        try await Task.detached(priority: .userInitiated) { try image.makeDisk(at: disk, sizeBytes: bytes) }.value
+        bundle.config.installed = true
+        try bundle.save()
+        Log.info("\(bundle.displayName): disk prepared from \(image.cacheFileName)")
+        progress.phase = "Starting…"
     }
 
     // MARK: - macOS installation (first boot)
