@@ -111,11 +111,16 @@ final class NewMachineModel: ObservableObject {
         return "macOS"
     }
 
-    /// Intel installers won't boot under Apple Silicon virtualization.
+    /// VMs run the host's architecture: ARM64 on Apple silicon, x86_64 on Intel.
     var architectureWarning: String? {
         guard kind == .linux, let n = installMedia?.lastPathComponent.lowercased() else { return nil }
-        let intel = ["x86_64", "amd64", "x64", "i386", "i686"].contains { n.contains($0) }
-        return intel ? "This looks like an Intel (x86_64) installer. Terrarium runs ARM64 systems — look for an “arm64” or “aarch64” download." : nil
+        if Host.isAppleSilicon {
+            let intel = ["x86_64", "amd64", "x64", "i386", "i686"].contains { n.contains($0) }
+            return intel ? "This looks like an Intel (x86_64) installer. This Mac runs ARM64 systems — look for an “arm64” or “aarch64” download." : nil
+        } else {
+            let arm = ["aarch64", "arm64"].contains { n.contains($0) }
+            return arm ? "This looks like an ARM64 installer. This Intel Mac runs x86_64 systems — look for an “amd64” or “x86_64” download." : nil
+        }
     }
 
     private let defaultNames = ["Linux", "macOS", "Container", "ubuntu"]
@@ -178,8 +183,10 @@ struct NewMachineView: View {
             } else {
             Picker("", selection: $model.kind) {
                 Label("Linux", systemImage: "terminal").tag(MachineKind.linux)
-                Label("macOS", systemImage: "apple.logo").tag(MachineKind.macOS)
-                Label("Container", systemImage: "shippingbox").tag(MachineKind.container)
+                if Host.isAppleSilicon {   // macOS guests and containers need Apple silicon
+                    Label("macOS", systemImage: "apple.logo").tag(MachineKind.macOS)
+                    Label("Container", systemImage: "shippingbox").tag(MachineKind.container)
+                }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -194,7 +201,7 @@ struct NewMachineView: View {
                         Label(warning, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange).font(.callout)
                     }
-                    fileRow(label: "Disc image", placeholder: "Choose an ARM64 install .iso…", types: [UTType(filenameExtension: "iso") ?? .diskImage, .diskImage])
+                    fileRow(label: "Disc image", placeholder: "Choose an \(Host.guestArchitecture) install .iso…", types: [UTType(filenameExtension: "iso") ?? .diskImage, .diskImage])
                     resources(disk: true)
                     Toggle("Share my home folder", isOn: $model.shareHome)
                 case .macOS:

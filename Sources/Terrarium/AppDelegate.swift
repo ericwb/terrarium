@@ -42,6 +42,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func open(_ url: URL) {
         handledOpen = true
         // An installer opened from Finder starts the new-VM wizard.
+        if url.pathExtension.lowercased() == "ipsw", !Host.isAppleSilicon {
+            let alert = NSAlert()
+            alert.messageText = "macOS virtual machines need Apple silicon"
+            alert.informativeText = "This Mac can run x86_64 Linux virtual machines from an .iso installer."
+            alert.runModal()
+            quitIfIdle()
+            return
+        }
         if ["iso", "ipsw"].contains(url.pathExtension.lowercased()) {
             showCreator(installer: url)
             return
