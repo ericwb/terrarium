@@ -34,7 +34,10 @@ struct MachineConfig: Codable {
     var sharedFolders: [String]?
     var rosetta: Bool?
     /// macOS: set once the restore image has been installed.
+    /// Ready-made Linux: set once the cloud image has been turned into disk.img.
     var installed: Bool?
+    /// Ready-made Linux: the CloudImage catalog id this machine was made from.
+    var cloudImage: String?
 
     // Containers
     var image: String?

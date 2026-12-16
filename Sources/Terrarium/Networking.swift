@@ -65,18 +65,21 @@ enum Networking {
     static func ipAddress(forMAC mac: String?) -> String? {
         guard let mac, let text = try? String(contentsOfFile: "/var/db/dhcpd_leases", encoding: .utf8) else { return nil }
         let want = normalize(mac)
-        var ip: String?
-        // Entries look like: { ip_address=192.168.64.5  hw_address=1,2:4f:... }. Last match is newest.
-        var found: String?
+        // Entries look like: { ip_address=192.168.64.5  hw_address=1,2:4f:...  lease=0x6b22... }.
+        // A guest can hold several (firmware, initramfs, system): take the newest lease.
+        var best: (ip: String, lease: UInt64)?
+        var ip: String?, matches = false, lease: UInt64 = 0
         for line in text.split(separator: "\n") {
             let l = line.trimmingCharacters(in: .whitespaces)
-            if l == "{" { ip = nil }
+            if l == "{" { ip = nil; matches = false; lease = 0 }
             if l.hasPrefix("ip_address=") { ip = String(l.dropFirst(11)) }
+            if l.hasPrefix("lease=0x") { lease = UInt64(l.dropFirst(8), radix: 16) ?? 0 }
             if l.hasPrefix("hw_address="), let comma = l.firstIndex(of: ",") {
-                if normalize(String(l[l.index(after: comma)...])) == want, let ip { found = ip }
+                matches = normalize(String(l[l.index(after: comma)...])) == want
             }
+            if l == "}", matches, let ip, lease >= (best?.lease ?? 0) { best = (ip, lease) }
         }
-        return found
+        return best?.ip
     }
 
     /// "02:0f:..." and "2:f:..." are the same address; the lease file drops leading zeros.

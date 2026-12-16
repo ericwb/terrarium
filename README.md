@@ -54,14 +54,24 @@ ARM64 ISOs instead of x86_64 ones.
 
 ## Using it
 
+- **Ready-made Linux (fastest):** open Terrarium.app (or press ⌘N), choose
+  Linux ▸ *Ready-made image*, pick a distribution (Ubuntu 26.04 LTS, Ubuntu
+  24.04 LTS or Debian 13), and enter a user name and password. Terrarium
+  downloads the official cloud image once (cached in
+  `~/Library/Caches/Terrarium/Images`), prepares the disk and boots straight to
+  a login prompt, usually in under a minute. cloud-init creates your account
+  (with `sudo`), adds your `~/.ssh/*.pub` keys, uses your Mac's time zone,
+  grows the root partition to the disk size you chose, and mounts shared
+  folders at `/mnt/terrarium` on first use. Then `ssh <user>@<ip>`
+  (Machine ▸ Copy IP Address) works right away.
 - **New VM from an installer:** open a Linux `.iso` for your Mac's architecture
   (ARM64 on Apple silicon, x86_64 on Intel), or a macOS `.ipsw` (Apple silicon) with Terrarium. Choose File ▸ Open With ▸ Terrarium, or make Terrarium the
   default with Get Info ▸ Open with ▸ Change All, and then a plain
   double-click works. A short wizard asks for name, CPUs, memory and disk,
   saves a `.terrarium`, and boots the installer. When the installer restarts,
   Terrarium ejects it and boots the installed system from the disk.
-- **Other new machines:** open Terrarium.app (or press ⌘N) for containers, or to
-  pick an installer by hand.
+- **Other new machines:** open Terrarium.app (or press ⌘N) for macOS VMs,
+  containers, or to pick an installer by hand (Linux ▸ *Install from disc*).
 - **Start:** double-click the file. Each running machine is its own app
   instance, with its own Dock icon, ⌘-Tab entry and menu bar.
 - **Close the window:** the machine keeps running in the Dock. Click the Dock
@@ -88,6 +98,7 @@ ARM64 ISOs instead of x86_64 ones.
     config.json      cpus, memory, display, shared folders, image, ports…
     disk.img         sparse raw disk (VMs)
     efi.vars         EFI variables (Linux)
+    seed.iso         cloud-init settings disc (ready-made Linux; holds a password hash)
     aux.img, hardware.model, machine.id   macOS VM identity
     state.vzsave     saved memory while suspended
     preview.png      last screen frame
