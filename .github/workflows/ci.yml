@@ -25,8 +25,10 @@ jobs:
         include:
           - arch: arm64
             label: Apple silicon
+            slug: apple-silicon
           - arch: x86_64
             label: Intel
+            slug: intel
     steps:
       - uses: actions/checkout@v4
 
@@ -52,11 +54,11 @@ jobs:
         run: scripts/verify-app.sh build/${{ matrix.arch }}/Terrarium.app ${{ matrix.arch }}
 
       - name: Package
-        run: ditto -c -k --keepParent build/${{ matrix.arch }}/Terrarium.app Terrarium-${{ matrix.arch }}.zip
+        run: scripts/make-dmg.sh build/${{ matrix.arch }}/Terrarium.app Terrarium-${{ matrix.slug }}.dmg
 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: Terrarium-${{ matrix.arch }}
-          path: Terrarium-${{ matrix.arch }}.zip
+          name: Terrarium-${{ matrix.slug }}
+          path: Terrarium-${{ matrix.slug }}.dmg
           retention-days: 14

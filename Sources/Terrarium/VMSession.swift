@@ -192,7 +192,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             await detachInstaller()
             guard let want else { Log.info("\(bundle.displayName): installer ejected"); return }
             do {
-                let dev = try VZUSBMassStorageDevice(configuration: VZUSBMassStorageDeviceConfiguration(
+                let dev = VZUSBMassStorageDevice(configuration: VZUSBMassStorageDeviceConfiguration(
                     attachment: try VZDiskImageStorageDeviceAttachment(url: URL(fileURLWithPath: want), readOnly: true)))
                 try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
                     usb.attach(device: dev) { err in if let err { c.resume(throwing: err) } else { c.resume() } }

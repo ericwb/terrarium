@@ -1,7 +1,11 @@
 name: Release
 
 # Push a tag like v0.2.0 to build both architectures and publish a GitHub
-# Release with Terrarium-arm64.zip and Terrarium-x86_64.zip attached.
+# Release with a drag-to-install disk image for each:
+#   Terrarium-0.2.0-apple-silicon.dmg, Terrarium-0.2.0-intel.dmg (+ .sha256)
+# If the release already exists (e.g. created on github.com), the images are
+# attached to it, older Terrarium-* files are removed, and download notes are
+# added to its description.
 on:
   push:
     tags: ['v*']
@@ -23,8 +27,10 @@ jobs:
         include:
           - arch: arm64
             label: Apple silicon
+            slug: apple-silicon
           - arch: x86_64
             label: Intel
+            slug: intel
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
@@ -41,15 +47,16 @@ jobs:
       - name: Verify
         run: scripts/verify-app.sh build/${{ matrix.arch }}/Terrarium.app ${{ matrix.arch }}
 
-      - name: Package
+      - name: Disk image
         run: |
-          ditto -c -k --keepParent build/${{ matrix.arch }}/Terrarium.app Terrarium-${{ matrix.arch }}.zip
-          shasum -a 256 Terrarium-${{ matrix.arch }}.zip > Terrarium-${{ matrix.arch }}.zip.sha256
+          DMG="Terrarium-${TAG#v}-${{ matrix.slug }}.dmg"
+          scripts/make-dmg.sh build/${{ matrix.arch }}/Terrarium.app "$DMG"
+          shasum -a 256 "$DMG" > "$DMG.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Terrarium-${{ matrix.arch }}
-          path: Terrarium-${{ matrix.arch }}.zip*
+          name: Terrarium-${{ matrix.slug }}
+          path: Terrarium-*.dmg*
 
   release:
     needs: build
@@ -57,6 +64,7 @@ jobs:
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -66,17 +74,36 @@ jobs:
       - name: Publish
         run: |
           ls -l dist
-          cat > notes.md <<'NOTES'
-          **Downloads**
-          - `Terrarium-arm64.zip`: Macs with Apple silicon (M-series). Linux and macOS VMs, containers, suspend/resume.
-          - `Terrarium-x86_64.zip`: Intel Macs. x86_64 Linux VMs only.
+          V="${TAG#v}"
+          cat > notes.md <<NOTES
+          ## Download
 
-          These builds are ad-hoc signed, not notarized. After unzipping, clear the download quarantine once:
-          `xattr -dr com.apple.quarantine Terrarium.app`
+          | Your Mac | Disk image |
+          |---|---|
+          | Apple silicon (M-series) | \`Terrarium-$V-apple-silicon.dmg\` |
+          | Intel | \`Terrarium-$V-intel.dmg\` |
+
+          Not sure which? Apple menu ▸ About This Mac: *Chip* means Apple silicon, *Processor* means Intel.
+          Intel Macs run x86_64 Linux VMs only; macOS VMs, suspend/resume, Rosetta and containers need Apple silicon.
+
+          **Install:** open the disk image and drag Terrarium to Applications. This build isn't notarized, so clear the download quarantine once:
+
+          \`\`\`
+          xattr -dr com.apple.quarantine /Applications/Terrarium.app
+          \`\`\`
           NOTES
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Drop files from earlier runs (e.g. zips) that this run doesn't produce.
+            for old in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
+              case "$old" in Terrarium-*) [ -e "dist/$old" ] || gh release delete-asset "$TAG" "$old" --yes ;; esac
+            done
+            gh release upload "$TAG" dist/* --clobber
+            body="$(gh release view "$TAG" --json body --jq .body)"
+            if ! grep -q '^## Download$' <<<"$body"; then
+              printf '%s\n\n%s\n' "$(cat notes.md)" "$body" > full.md
+              gh release edit "$TAG" --notes-file full.md
+            fi
           else
-            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "Terrarium $TAG" \
-              --notes-file notes.md --generate-notes
+            gh release create "$TAG" dist/* --title "Terrarium $TAG" --notes-file notes.md --generate-notes
           fi
