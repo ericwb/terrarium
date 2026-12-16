@@ -38,14 +38,19 @@ ARM64 ISOs instead of x86_64 ones.
 
 - **CI** (`.github/workflows/ci.yml`) builds and verifies both architectures on
   every push to `main` and every pull request. Each run keeps
-  `Terrarium-arm64.zip` and `Terrarium-x86_64.zip` as artifacts for 14 days.
-- **Release** (`.github/workflows/release.yml`): push a tag to publish both zips
-  (with SHA-256 checksums) as a GitHub Release:
+  `Terrarium-apple-silicon.dmg` and `Terrarium-intel.dmg` for 14 days.
+- **Release** (`.github/workflows/release.yml`): push a tag to publish
+  drag-to-install disk images (with SHA-256 checksums) as a GitHub Release:
 
-      git tag v0.1.0 && git push origin v0.1.0
+      git tag v0.2.0 && git push origin v0.2.0
 
-  Builds are ad-hoc signed and not notarized; after downloading, run
-  `xattr -dr com.apple.quarantine Terrarium.app` once.
+  This makes `Terrarium-0.2.0-apple-silicon.dmg` and `Terrarium-0.2.0-intel.dmg`.
+  If you create the release on github.com first, the workflow attaches the
+  images to it and adds download notes.
+- `scripts/make-dmg.sh <app> <dmg>` builds the same disk image locally.
+
+  Builds are ad-hoc signed and not notarized; after dragging Terrarium to
+  Applications, run `xattr -dr com.apple.quarantine /Applications/Terrarium.app` once.
 
 ## Using it
 
