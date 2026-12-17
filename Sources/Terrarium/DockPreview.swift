@@ -113,16 +113,17 @@ final class PreviewTileView: NSView {
                 NSColor.black.withAlphaComponent(0.45).setFill()
                 screenRect.fill()
             }
-        } else if let brand {
-            // No picture yet: the distribution's color and initial.
-            let c = NSColor(calibratedRed: brand.red, green: brand.green, blue: brand.blue, alpha: 1)
+        } else if let brand, let logo = brand.logoImage {
+            // No picture yet: the distribution's logo on its color.
+            let c = brand.color
             NSGradient(starting: c.blended(withFraction: 0.15, of: .white) ?? c,
                        ending: c.blended(withFraction: 0.35, of: .black) ?? c)?.draw(in: screenRect, angle: -90)
-            let font = NSFont.systemFont(ofSize: h * 0.55, weight: .bold)
-            let rounded = font.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: h * 0.55) } ?? font
-            let text = NSAttributedString(string: brand.monogram, attributes: [.font: rounded, .foregroundColor: NSColor.white])
-            let ts = text.size()
-            text.draw(at: NSPoint(x: screenRect.midX - ts.width / 2, y: screenRect.midY - ts.height / 2))
+            let side = h * 0.58
+            let r = NSRect(x: screenRect.midX - side / 2, y: screenRect.midY - side / 2, width: side, height: side)
+            let white = NSImage(size: r.size, flipped: false) { b in
+                logo.draw(in: b); NSColor.white.set(); b.fill(using: .sourceAtop); return true
+            }
+            white.draw(in: r)
         } else {
             NSGradient(starting: NSColor(calibratedRed: 0.16, green: 0.20, blue: 0.30, alpha: 1),
                        ending: NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.10, alpha: 1))?

@@ -749,16 +749,13 @@ struct ProgressScreen: View {
         ZStack {
             LinearGradient(colors: [Color(white: 0.13), Color(white: 0.05)], startPoint: .top, endPoint: .bottom)
             VStack(spacing: 18) {
-                if let brand {
-                    // The distribution's name on its signature color.
-                    Text(brand.wordmark)
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 26).padding(.vertical, 16)
-                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(Color(red: brand.red, green: brand.green, blue: brand.blue).gradient))
-                        .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
-                        .frame(height: 84)
+                if let logo = brand?.logoImage {
+                    // The distribution's logo, shown like the Apple logo for macOS.
+                    Image(nsImage: logo)
+                        .renderingMode(.template)
+                        .resizable().scaledToFit()
+                        .frame(width: 84, height: 84)
+                        .foregroundStyle(.white.opacity(0.92))
                 } else {
                     Image(systemName: kind == .macOS ? "apple.logo" : "terminal")
                         .font(.system(size: 64, weight: .light))
