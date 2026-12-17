@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Compression
 import CryptoKit
 
@@ -512,27 +513,40 @@ enum QCOW2 {
 
 // MARK: - Distribution brands
 
-/// How Terrarium labels a Linux distribution on its progress screen and Dock
-/// placeholder: the name as a wordmark on the project's signature color. (Not
-/// the projects' logos, several of which are trademarks with usage rules.)
+/// A Linux distribution's logo and signature color, shown on the progress
+/// screen and the Dock/Finder placeholder. Logos are Simple Icons SVGs
+/// (assets/logos), rendered to Resources/Logos by scripts/make-logos.swift.
 struct DistroBrand: Equatable {
-    let wordmark: String   // "fedora"
-    let monogram: String   // "F", for small tiles
+    let name: String       // "Fedora"
+    let logo: String       // file name in Resources/Logos, without .png
     let red: Double, green: Double, blue: Double
 
     private static let all: [(keys: [String], brand: DistroBrand)] = [
-        (["ubuntu"], DistroBrand(wordmark: "ubuntu", monogram: "U", red: 0.91, green: 0.33, blue: 0.13)),
-        (["debian"], DistroBrand(wordmark: "debian", monogram: "D", red: 0.66, green: 0.00, blue: 0.19)),
-        (["fedora"], DistroBrand(wordmark: "fedora", monogram: "F", red: 0.32, green: 0.64, blue: 0.85)),
-        (["almalinux", "alma"], DistroBrand(wordmark: "AlmaLinux", monogram: "A", red: 0.06, green: 0.26, blue: 0.40)),
-        (["rocky"], DistroBrand(wordmark: "Rocky Linux", monogram: "R", red: 0.06, green: 0.73, blue: 0.51)),
-        (["centos"], DistroBrand(wordmark: "CentOS", monogram: "C", red: 0.58, green: 0.13, blue: 0.47)),
-        (["opensuse", "suse"], DistroBrand(wordmark: "openSUSE", monogram: "S", red: 0.45, green: 0.73, blue: 0.15)),
-        (["alpine"], DistroBrand(wordmark: "alpine", monogram: "α", red: 0.05, green: 0.35, blue: 0.50)),
-        (["arch"], DistroBrand(wordmark: "arch", monogram: "A", red: 0.09, green: 0.58, blue: 0.82)),
-        (["kali"], DistroBrand(wordmark: "kali", monogram: "K", red: 0.15, green: 0.40, blue: 0.75)),
-        (["linuxmint", "mint"], DistroBrand(wordmark: "mint", monogram: "M", red: 0.53, green: 0.75, blue: 0.27)),
+        (["ubuntu"], DistroBrand(name: "Ubuntu", logo: "ubuntu", red: 0.91, green: 0.33, blue: 0.13)),
+        (["debian"], DistroBrand(name: "Debian", logo: "debian", red: 0.66, green: 0.11, blue: 0.20)),
+        (["fedora"], DistroBrand(name: "Fedora", logo: "fedora", red: 0.32, green: 0.64, blue: 0.85)),
+        (["almalinux", "alma"], DistroBrand(name: "AlmaLinux", logo: "almalinux", red: 0.06, green: 0.26, blue: 0.40)),
+        (["rocky"], DistroBrand(name: "Rocky Linux", logo: "rockylinux", red: 0.06, green: 0.73, blue: 0.51)),
+        (["centos"], DistroBrand(name: "CentOS", logo: "centos", red: 0.15, green: 0.15, blue: 0.47)),
+        (["opensuse", "suse"], DistroBrand(name: "openSUSE", logo: "opensuse", red: 0.45, green: 0.73, blue: 0.15)),
+        (["alpine"], DistroBrand(name: "Alpine Linux", logo: "alpinelinux", red: 0.05, green: 0.35, blue: 0.50)),
+        (["arch"], DistroBrand(name: "Arch Linux", logo: "archlinux", red: 0.09, green: 0.58, blue: 0.82)),
+        (["kali"], DistroBrand(name: "Kali Linux", logo: "kalilinux", red: 0.33, green: 0.49, blue: 0.58)),
+        (["linuxmint", "mint"], DistroBrand(name: "Linux Mint", logo: "linuxmint", red: 0.53, green: 0.75, blue: 0.26)),
     ]
+
+    var color: NSColor { NSColor(calibratedRed: red, green: green, blue: blue, alpha: 1) }
+
+    /// Where the logo PNGs live; the app bundle unless a test points elsewhere.
+    nonisolated(unsafe) static var logoDirectory: URL? = Bundle.main.resourceURL?.appendingPathComponent("Logos")
+
+    /// The logo as a template image (draw it tinted).
+    var logoImage: NSImage? {
+        guard let url = Self.logoDirectory?.appendingPathComponent("\(logo).png"),
+              let img = NSImage(contentsOf: url) else { return nil }
+        img.isTemplate = true
+        return img
+    }
 
     /// The brand named in `text` (a catalog id, an ISO file name…). Matches the
     /// start of a word, so "archlinux-…" counts as Arch but "…-aarch64.iso" doesn't.
