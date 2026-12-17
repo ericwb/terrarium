@@ -21,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // `Terrarium --open /path/to/Machine.terrarium` (handy from Terminal).
+        // `Terrarium --open /path/to/Machine.terra` (handy from Terminal).
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--open"), i + 1 < args.count {
             open(URL(fileURLWithPath: args[i + 1]))
@@ -161,7 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func chooseMachineForSettings(_ sender: Any?) {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [TerrariumType.vm, TerrariumType.container]
+        panel.allowedContentTypes = [TerrariumType.machine]
         panel.treatsFilePackagesAsDirectories = false
         panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Machines")
         panel.message = "Choose a machine to change its settings."

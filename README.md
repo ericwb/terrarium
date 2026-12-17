@@ -10,10 +10,12 @@ There is no manager window. A machine is a file (a package) you keep anywhere
 in Finder. Double-click it and it boots. While it runs, its Dock icon is a live
 thumbnail of its screen, and its Finder icon keeps the last frame after it stops.
 
-| File | What runs | Engine |
+Every machine is a `Name.terra` package; what runs depends on its kind:
+
+| Kind | What runs | Engine |
 |---|---|---|
-| `Name.terrarium` | Linux (ARM64, EFI) or macOS VM | Apple Virtualization.framework |
-| `Name.terrariumctr` | Linux container, in a terminal window | Apple `container` runtime |
+| Virtual machine | Linux (ARM64, EFI) or macOS | Apple Virtualization.framework |
+| Container | Linux container, in a terminal window | Apple `container` runtime |
 
 ## Build
 
@@ -74,7 +76,7 @@ ARM64 ISOs instead of x86_64 ones.
   (ARM64 on Apple silicon, x86_64 on Intel), or a macOS `.ipsw` (Apple silicon) with Terrarium. Choose File ▸ Open With ▸ Terrarium, or make Terrarium the
   default with Get Info ▸ Open with ▸ Change All, and then a plain
   double-click works. A short wizard asks for name, CPUs, memory and disk,
-  saves a `.terrarium`, and boots the installer. When the installer restarts,
+  saves a `.terra`, and boots the installer. When the installer restarts,
   Terrarium ejects it and boots the installed system from the disk.
 - **Other new machines:** open Terrarium.app (or press ⌘N) for macOS VMs,
   containers, or to pick an installer by hand (Linux ▸ *Install from disc*).

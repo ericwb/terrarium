@@ -23,26 +23,18 @@
 			<key>NSPortName</key><string>Terrarium</string>
 			<key>NSRequiredContext</key><dict/>
 			<key>NSSendTypes</key><array><string>public.file-url</string></array>
-			<key>NSSendFileTypes</key><array><string>local.terrarium.vm</string><string>local.terrarium.container</string></array>
+			<key>NSSendFileTypes</key><array><string>local.terrarium.machine</string></array>
 		</dict>
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
-			<key>CFBundleTypeName</key><string>Terrarium Virtual Machine</string>
+			<key>CFBundleTypeName</key><string>Terrarium Machine</string>
 			<key>CFBundleTypeRole</key><string>Editor</string>
 			<key>LSHandlerRank</key><string>Owner</string>
 			<key>LSTypeIsPackage</key><true/>
-			<key>CFBundleTypeIconFile</key><string>TerrariumVM</string>
-			<key>LSItemContentTypes</key><array><string>local.terrarium.vm</string></array>
-		</dict>
-		<dict>
-			<key>CFBundleTypeName</key><string>Terrarium Container</string>
-			<key>CFBundleTypeRole</key><string>Editor</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSTypeIsPackage</key><true/>
-			<key>CFBundleTypeIconFile</key><string>TerrariumContainer</string>
-			<key>LSItemContentTypes</key><array><string>local.terrarium.container</string></array>
+			<key>CFBundleTypeIconFile</key><string>TerrariumMachine</string>
+			<key>LSItemContentTypes</key><array><string>local.terrarium.machine</string></array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key><string>Installer Disk Image</string>
@@ -60,18 +52,11 @@
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>
-			<key>UTTypeIdentifier</key><string>local.terrarium.vm</string>
-			<key>UTTypeDescription</key><string>Terrarium Virtual Machine</string>
-			<key>UTTypeIconFile</key><string>TerrariumVM</string>
+			<key>UTTypeIdentifier</key><string>local.terrarium.machine</string>
+			<key>UTTypeDescription</key><string>Terrarium Machine</string>
+			<key>UTTypeIconFile</key><string>TerrariumMachine</string>
 			<key>UTTypeConformsTo</key><array><string>com.apple.package</string><string>public.composite-content</string></array>
-			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>terrarium</string></array></dict>
-		</dict>
-		<dict>
-			<key>UTTypeIdentifier</key><string>local.terrarium.container</string>
-			<key>UTTypeDescription</key><string>Terrarium Container</string>
-			<key>UTTypeIconFile</key><string>TerrariumContainer</string>
-			<key>UTTypeConformsTo</key><array><string>com.apple.package</string><string>public.composite-content</string></array>
-			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>terrariumctr</string></array></dict>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>terra</string></array></dict>
 		</dict>
 	</array>
 </dict>
