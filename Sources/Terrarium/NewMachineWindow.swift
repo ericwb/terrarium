@@ -59,7 +59,7 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
                                   instanceID: config.id).writeSeed(to: bundle.file("seed.iso"))
                 }
                 // Give the new file a placeholder icon until it has a screen to show.
-                let icon = PreviewTileView.render(image: nil, kind: m.config().kind, state: nil, size: 512)
+                let icon = PreviewTileView.render(image: nil, kind: config.kind, brand: DistroBrand.of(config), state: nil, size: 512)
                 NSWorkspace.shared.setIcon(icon, forFile: url.path, options: [])
                 self.window?.delegate = nil
                 self.close()
