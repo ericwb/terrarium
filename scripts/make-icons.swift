@@ -1,4 +1,5 @@
-// Renders Terrarium's app and document icons into Resources/*.icns.
+// Renders Terrarium's app and document icons into Resources/*.icns, and the
+// app icon into docs/icon.png for the README.
 // Usage: swift scripts/make-icons.swift
 import AppKit
 
@@ -133,6 +134,9 @@ func icns(_ name: String, _ draw: @escaping (CGFloat) -> Void) throws {
 }
 
 try icns("Terrarium", appIcon)
+// The README shows the app icon too.
+try FileManager.default.createDirectory(at: URL(fileURLWithPath: "docs"), withIntermediateDirectories: true)
+try png(512, appIcon).write(to: URL(fileURLWithPath: "docs/icon.png"))
 try icns("TerrariumVM") { docIcon($0, "desktopcomputer") }
 try icns("TerrariumContainer") { docIcon($0, "shippingbox") }
 print("icons written to Resources/")
