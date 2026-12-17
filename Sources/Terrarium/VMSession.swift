@@ -633,9 +633,26 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         if file == nil {
             showProgress("Finding \(image.name)…")
             let url = try await image.resolveURL()
+            let expected = try await image.publishedDigest(for: url)
             let dest = CloudImage.cacheDirectory.appendingPathComponent(url.lastPathComponent)
+            // Download beside the cache, and keep it only if it matches the checksum.
+            let partial = CloudImage.cacheDirectory.appendingPathComponent(".\(url.lastPathComponent).download")
+            defer { try? FileManager.default.removeItem(at: partial) }
             showProgress("Downloading \(image.name)…")
-            try await Downloader(progress: progress).download(url, to: dest)
+            try await Downloader(progress: progress).download(url, to: partial)
+            progress.fraction = nil
+            showProgress("Verifying the download…")
+            let actual = try await Task.detached(priority: .userInitiated) {
+                try CloudImage.digest(of: partial, like: expected)
+            }.value
+            guard actual == expected else {
+                Log.info("\(url.lastPathComponent): checksum mismatch, expected \(expected), got \(actual)")
+                throw VMError("The downloaded \(image.name) image doesn’t match the checksum its publisher lists, so it wasn’t used. "
+                              + "A mirror may be mid-update: try again in a while.")
+            }
+            Log.info("\(url.lastPathComponent): checksum verified")
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.moveItem(at: partial, to: dest)
             file = dest
         }
         guard let file else { return }

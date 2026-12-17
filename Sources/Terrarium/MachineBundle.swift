@@ -47,6 +47,11 @@ struct MachineConfig: Codable {
     var volumes: [String]?
     /// Set when settings changed: the container is rebuilt from its image on next start.
     var needsRecreate: Bool?
+
+    // Copy detection: where this bundle was last opened, and its folder's file ID
+    // there. A Finder copy has a new file ID while its original still exists.
+    var home: String?
+    var homeFileID: String?
 }
 
 /// Every machine, VM or container, is a `Name.terra` package; `config.json`'s
@@ -113,6 +118,9 @@ final class MachineBundle {
         try fm.createDirectory(at: url, withIntermediateDirectories: true)
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        var config = config
+        config.home = url.standardizedFileURL.path
+        config.homeFileID = fileID(of: url)
         try enc.encode(config).write(to: url.appendingPathComponent("config.json"))
 
         if config.kind != .container, let gib = config.diskGiB {
@@ -124,6 +132,41 @@ final class MachineBundle {
             try h.close()
         }
         return try MachineBundle(url: url)
+    }
+
+    // MARK: - Copies
+
+    /// "device:inode" of a folder: stays the same when it's renamed or moved on
+    /// its volume, differs for a copy.
+    static func fileID(of url: URL) -> String? {
+        var st = stat()
+        guard stat(url.path, &st) == 0 else { return nil }
+        return "\(st.st_dev):\(st.st_ino)"
+    }
+
+    /// A copy made in Finder carries its original's id (which names a container's
+    /// runtime container) and MAC address (two VMs with one would share an IP).
+    /// When this bundle is such a copy and the original still exists, gives it a
+    /// new id and lets a new MAC address be generated on next start. Moves and
+    /// renames keep their identity. Returns true when the identity was renewed.
+    @discardableResult
+    func renewIdentityIfCopied() -> Bool {
+        let here = url.path, fid = Self.fileID(of: url)
+        var copied = false
+        if let home = config.home, let homeID = config.homeFileID, let fid, homeID != fid, home != here,
+           let original = try? MachineBundle(url: URL(fileURLWithPath: home)),
+           original.config.id == config.id, Self.fileID(of: original.url) == homeID {
+            copied = true
+            config.id = UUID().uuidString
+            config.macAddress = nil   // a fresh one is generated and saved on next start
+            Log.info("\(displayName): copy of \(home), given a new identity")
+        }
+        if copied || config.home != here || config.homeFileID != fid {
+            config.home = here
+            config.homeFileID = fid
+            try? save()
+        }
+        return copied
     }
 
     // MARK: - Single-instance lock
