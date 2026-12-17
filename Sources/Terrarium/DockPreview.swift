@@ -14,6 +14,7 @@ final class DockPreview {
     init(session: MachineSession) {
         self.session = session
         tile.kind = session.bundle.config.kind
+        tile.brand = DistroBrand.of(session.bundle.config)
         // Start from the last frame we saw, so the tile isn't blank while booting.
         if let img = NSImage(contentsOf: session.bundle.previewURL)?.cgImage(forProposedRect: nil, context: nil, hints: nil),
            !img.isBlank {
@@ -57,7 +58,8 @@ final class DockPreview {
         if let png = rep.representation(using: .png, properties: [:]) {
             try? png.write(to: session.bundle.previewURL)
         }
-        let icon = PreviewTileView.render(image: img, kind: session.bundle.config.kind, state: nil, size: 512)
+        let icon = PreviewTileView.render(image: img, kind: session.bundle.config.kind, brand: DistroBrand.of(session.bundle.config),
+                                          state: nil, size: 512)
         NSWorkspace.shared.setIcon(icon, forFile: session.bundle.url.path, options: [])
     }
 }
@@ -66,20 +68,21 @@ final class PreviewTileView: NSView {
     var image: CGImage? { didSet { needsDisplay = true } }
     var state: SessionState = .preparing { didSet { needsDisplay = true } }
     var kind: MachineKind = .linux
+    var brand: DistroBrand?
 
     override func draw(_ dirtyRect: NSRect) {
-        PreviewTileView.draw(image: image, kind: kind, state: state, in: bounds)
+        PreviewTileView.draw(image: image, kind: kind, brand: brand, state: state, in: bounds)
     }
 
-    static func render(image: CGImage?, kind: MachineKind, state: SessionState?, size: CGFloat) -> NSImage {
+    static func render(image: CGImage?, kind: MachineKind, brand: DistroBrand? = nil, state: SessionState?, size: CGFloat) -> NSImage {
         NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
-            draw(image: image, kind: kind, state: state, in: rect)
+            draw(image: image, kind: kind, brand: brand, state: state, in: rect)
             return true
         }
     }
 
     /// A small display: dark bezel, the guest's screen, a status light.
-    static func draw(image: CGImage?, kind: MachineKind, state: SessionState?, in rect: NSRect) {
+    static func draw(image: CGImage?, kind: MachineKind, brand: DistroBrand? = nil, state: SessionState?, in rect: NSRect) {
         let s = rect.width
         let aspect: CGFloat = image.map { CGFloat($0.width) / CGFloat(max($0.height, 1)) } ?? 1.6
         var w = s * 0.94, h = w / aspect
@@ -110,6 +113,16 @@ final class PreviewTileView: NSView {
                 NSColor.black.withAlphaComponent(0.45).setFill()
                 screenRect.fill()
             }
+        } else if let brand {
+            // No picture yet: the distribution's color and initial.
+            let c = NSColor(calibratedRed: brand.red, green: brand.green, blue: brand.blue, alpha: 1)
+            NSGradient(starting: c.blended(withFraction: 0.15, of: .white) ?? c,
+                       ending: c.blended(withFraction: 0.35, of: .black) ?? c)?.draw(in: screenRect, angle: -90)
+            let font = NSFont.systemFont(ofSize: h * 0.55, weight: .bold)
+            let rounded = font.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: h * 0.55) } ?? font
+            let text = NSAttributedString(string: brand.monogram, attributes: [.font: rounded, .foregroundColor: NSColor.white])
+            let ts = text.size()
+            text.draw(at: NSPoint(x: screenRect.midX - ts.width / 2, y: screenRect.midY - ts.height / 2))
         } else {
             NSGradient(starting: NSColor(calibratedRed: 0.16, green: 0.20, blue: 0.30, alpha: 1),
                        ending: NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.10, alpha: 1))?

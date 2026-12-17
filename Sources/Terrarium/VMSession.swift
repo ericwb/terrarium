@@ -279,7 +279,8 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     private func showProgress(_ phase: String) {
         progress.phase = phase
         window.contentView = NSHostingView(rootView: ProgressScreen(model: progress, name: bundle.displayName,
-                                                                    kind: bundle.config.kind))
+                                                                    kind: bundle.config.kind,
+                                                                    brand: DistroBrand.of(bundle.config)))
     }
 
     private func fail(_ error: Error) {
@@ -742,14 +743,27 @@ struct ProgressScreen: View {
     @ObservedObject var model: ProgressModel
     let name: String
     let kind: MachineKind
+    var brand: DistroBrand? = nil
 
     var body: some View {
         ZStack {
             LinearGradient(colors: [Color(white: 0.13), Color(white: 0.05)], startPoint: .top, endPoint: .bottom)
             VStack(spacing: 18) {
-                Image(systemName: kind == .macOS ? "apple.logo" : "terminal")
-                    .font(.system(size: 64, weight: .light))
-                    .foregroundStyle(.white.opacity(0.9))
+                if let brand {
+                    // The distribution's name on its signature color.
+                    Text(brand.wordmark)
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 26).padding(.vertical, 16)
+                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(Color(red: brand.red, green: brand.green, blue: brand.blue).gradient))
+                        .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+                        .frame(height: 84)
+                } else {
+                    Image(systemName: kind == .macOS ? "apple.logo" : "terminal")
+                        .font(.system(size: 64, weight: .light))
+                        .foregroundStyle(.white.opacity(0.9))
+                }
                 Text(name).font(.title2.weight(.semibold)).foregroundStyle(.white)
                 Text(model.phase).foregroundStyle(.white.opacity(0.7))
                 if let f = model.fraction {
