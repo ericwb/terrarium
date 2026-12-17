@@ -78,24 +78,20 @@ final class NewMachineModel: ObservableObject {
     @Published var kind: MachineKind = .linux {
         didSet {
             installMedia = nil
-            if name.isEmpty || defaultNames.contains(name) { name = defaultName }
+            refreshName()
         }
     }
-    @Published var source: LinuxSource = .ready {
-        didSet { if name.isEmpty || defaultNames.contains(name) { name = defaultName } }
-    }
-    @Published var cloudImage: CloudImage = CloudImage.catalog[0] {
-        didSet { if name.isEmpty || defaultNames.contains(name) { name = defaultName } }
-    }
+    @Published var source: LinuxSource = .ready { didSet { refreshName() } }
+    @Published var cloudImage: CloudImage = CloudImage.catalog[0] { didSet { refreshName() } }
     @Published var user = CloudInit.defaultUser()
     @Published var password = ""
     @Published var confirmPassword = ""
-    @Published var name = CloudImage.catalog[0].shortName
+    @Published var name = ""
     @Published var cpus = min(4, ProcessInfo.processInfo.activeProcessorCount)
     @Published var memoryGiB = 4
     @Published var diskGiB = 64
     @Published var installMedia: URL?
-    @Published var image = "ubuntu:latest"
+    @Published var image = "ubuntu:latest" { didSet { refreshName() } }
     @Published var command = ""
     @Published var ports = ""
     @Published var shareHome = false
@@ -108,7 +104,7 @@ final class NewMachineModel: ObservableObject {
         source = .disc
         installMedia = url          // after `kind`, whose didSet clears it
         fromInstaller = true
-        name = isMac ? Self.macName(url) : Self.linuxName(url)
+        suggestName(isMac ? Self.macName(url) : Self.linuxName(url))
         if isMac { memoryGiB = max(memoryGiB, 8); diskGiB = max(diskGiB, 80) }
     }
 
@@ -143,13 +139,69 @@ final class NewMachineModel: ObservableObject {
         }
     }
 
-    private let defaultNames = ["Linux", "macOS", "Container", "ubuntu"] + CloudImage.catalog.map(\.shortName)
+    init() { refreshName() }
+
+    /// Fills in a popular image, and its usual port mapping if none is set yet.
+    func choose(_ p: PopularImage) {
+        image = p.image
+        if let ports = p.ports, self.ports.trimmingCharacters(in: .whitespaces).isEmpty { self.ports = ports }
+    }
+
+    /// The name the wizard last filled in. While the field still shows it, the
+    /// name follows the kind, distribution and image; once you type your own,
+    /// it's left alone.
+    private var suggestedName = ""
+
     private var defaultName: String {
         switch kind {
         case .linux: return source == .ready ? cloudImage.shortName : "Linux"
         case .macOS: return "macOS"
-        case .container: return "Container"
+        case .container: return Self.containerName(image)
         }
+    }
+
+    private func refreshName() {
+        guard name.isEmpty || name == suggestedName else { return }
+        suggestName(defaultName)
+    }
+
+    private func suggestName(_ base: String) {
+        suggestedName = Self.unusedName(base, ext: kind == .container ? TerrariumType.containerExtension : TerrariumType.vmExtension)
+        name = suggestedName
+    }
+
+    /// The image's name as written: "ubuntu:latest" → "ubuntu", "postgres:16" → "postgres 16",
+    /// "ghcr.io/acme/web-api:2.1" → "web-api 2.1", "redis@sha256:…" → "redis".
+    static func containerName(_ image: String) -> String {
+        var ref = image.trimmingCharacters(in: .whitespaces)
+        if let at = ref.firstIndex(of: "@") { ref = String(ref[..<at]) }   // digest
+        var parts = ref.split(separator: "/").map(String.init)
+        // A leading registry host ("ghcr.io", "localhost:5000") isn't part of the name.
+        if parts.count > 1, let first = parts.first, first.contains(".") || first.contains(":") || first == "localhost" {
+            parts.removeFirst()
+        }
+        guard var last = parts.last, !last.isEmpty else { return "Container" }
+        var tag: String?
+        if let colon = last.lastIndex(of: ":") {
+            tag = String(last[last.index(after: colon)...])
+            last = String(last[..<colon])
+        }
+        guard !last.isEmpty else { return "Container" }
+        // Keep the image's own spelling; Finder names can't contain ":", so the tag follows a space.
+        if let tag, !tag.isEmpty, tag != "latest" { return "\(last) \(tag)" }
+        return last
+    }
+
+    /// `base`, or "base 2", "base 3"… if a machine by that name is already in ~/Machines.
+    static func unusedName(_ base: String, ext: String) -> String {
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Machines")
+        func taken(_ n: String) -> Bool {
+            FileManager.default.fileExists(atPath: dir.appendingPathComponent("\(n).\(ext)").path)
+        }
+        guard taken(base) else { return base }
+        var i = 2
+        while taken("\(base) \(i)") { i += 1 }
+        return "\(base) \(i)"
     }
 
     var canCreate: Bool {
@@ -266,7 +318,21 @@ struct NewMachineView: View {
                     Toggle("Share my home folder", isOn: $model.shareHome)
                 case .container:
                     TextField("Name", text: $model.name)
-                    TextField("Image", text: $model.image, prompt: Text("ubuntu:latest"))
+                    LabeledContent("Image") {
+                        HStack {
+                            TextField("Image", text: $model.image, prompt: Text("ubuntu:latest")).labelsHidden()
+                            Menu("Popular") {
+                                ForEach(PopularImage.groups, id: \.0) { group, images in
+                                    Section(group) {
+                                        ForEach(images) { p in
+                                            Button("\(p.title)  —  \(p.image)") { model.choose(p) }
+                                        }
+                                    }
+                                }
+                            }
+                            .menuStyle(.borderlessButton).fixedSize()
+                        }
+                    }
                     TextField("Command", text: $model.command, prompt: Text("Image default"))
                     TextField("Ports", text: $model.ports, prompt: Text("8080:80, 5432:5432"))
                     resources(disk: false)
@@ -300,7 +366,7 @@ struct NewMachineView: View {
             }
             return model.accountProblem ?? ""
         case .macOS: return "Installs on first launch."
-        case .container: return "Pulled on first launch."
+        case .container: return "Any image from Docker Hub or another registry; pulled on first launch."
         }
     }
 
@@ -331,4 +397,33 @@ struct NewMachineView: View {
             }
         }
     }
+}
+
+/// Well-known images for the wizard's Popular menu. All are published for both
+/// arm64 and x86_64 and start without extra configuration.
+struct PopularImage: Identifiable {
+    let title: String
+    let image: String
+    var ports: String? = nil
+    var id: String { image }
+
+    static let groups: [(String, [PopularImage])] = [
+        ("Systems", [
+            PopularImage(title: "Ubuntu", image: "ubuntu:latest"),
+            PopularImage(title: "Debian", image: "debian:latest"),
+            PopularImage(title: "Alpine", image: "alpine:latest"),
+            PopularImage(title: "Fedora", image: "fedora:latest"),
+        ]),
+        ("Languages", [
+            PopularImage(title: "Python", image: "python:3"),
+            PopularImage(title: "Node.js", image: "node:lts"),
+            PopularImage(title: "Go", image: "golang:latest"),
+            PopularImage(title: "Rust", image: "rust:latest"),
+            PopularImage(title: "Ruby", image: "ruby:latest"),
+        ]),
+        ("Servers", [
+            PopularImage(title: "nginx web server", image: "nginx:latest", ports: "8080:80"),
+            PopularImage(title: "Caddy web server", image: "caddy:latest", ports: "8080:80"),
+        ]),
+    ]
 }

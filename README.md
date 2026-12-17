@@ -76,6 +76,10 @@ ARM64 ISOs instead of x86_64 ones.
   Terrarium ejects it and boots the installed system from the disk.
 - **Other new machines:** open Terrarium.app (or press ⌘N) for macOS VMs,
   containers, or to pick an installer by hand (Linux ▸ *Install from disc*).
+- **Containers** run any image from Docker Hub or another registry (type it,
+  or pick from *Popular*: Ubuntu, Debian, Alpine, Fedora, Python, Node.js, Go,
+  Rust, Ruby, nginx, Caddy). The machine is named after the image, e.g.
+  `postgres:16` → `postgres 16`.
 - **Start:** double-click the file. Each running machine is its own app
   instance, with its own Dock icon, ⌘-Tab entry and menu bar.
 - **Close the window:** the machine keeps running in the Dock. Click the Dock
