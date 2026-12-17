@@ -40,10 +40,9 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
 
     private func create(_ m: NewMachineModel) {
         guard let window else { return }
-        let ext = m.kind == .container ? TerrariumType.containerExtension : TerrariumType.vmExtension
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(m.name).\(ext)"
-        panel.allowedContentTypes = [m.kind == .container ? TerrariumType.container : TerrariumType.vm]
+        panel.nameFieldStringValue = "\(m.name).\(TerrariumType.fileExtension)"
+        panel.allowedContentTypes = [TerrariumType.machine]
         panel.canCreateDirectories = true
         let machines = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Machines")
         try? FileManager.default.createDirectory(at: machines, withIntermediateDirectories: true)
@@ -166,7 +165,7 @@ final class NewMachineModel: ObservableObject {
     }
 
     private func suggestName(_ base: String) {
-        suggestedName = Self.unusedName(base, ext: kind == .container ? TerrariumType.containerExtension : TerrariumType.vmExtension)
+        suggestedName = Self.unusedName(base, ext: TerrariumType.fileExtension)
         name = suggestedName
     }
 

@@ -137,6 +137,5 @@ try icns("Terrarium", appIcon)
 // The README shows the app icon too.
 try FileManager.default.createDirectory(at: URL(fileURLWithPath: "docs"), withIntermediateDirectories: true)
 try png(512, appIcon).write(to: URL(fileURLWithPath: "docs/icon.png"))
-try icns("TerrariumVM") { docIcon($0, "desktopcomputer") }
-try icns("TerrariumContainer") { docIcon($0, "shippingbox") }
+try icns("TerrariumMachine") { docIcon($0, "desktopcomputer") }
 print("icons written to Resources/")

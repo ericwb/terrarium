@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds Terrarium.app, signs it with the virtualization entitlement, and
-# registers it with Launch Services so Finder opens .terrarium/.terrariumctr files.
+# registers it with Launch Services so Finder opens .terra files.
 #
 #   scripts/build.sh                 # this Mac's architecture → build/Terrarium.app
 #   scripts/build.sh install         # same, then copy to ~/Applications

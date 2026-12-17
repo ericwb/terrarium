@@ -49,11 +49,11 @@ struct MachineConfig: Codable {
     var needsRecreate: Bool?
 }
 
+/// Every machine, VM or container, is a `Name.terra` package; `config.json`'s
+/// `kind` says which.
 enum TerrariumType {
-    static let vm = UTType(exportedAs: "local.terrarium.vm")
-    static let container = UTType(exportedAs: "local.terrarium.container")
-    static let vmExtension = "terrarium"
-    static let containerExtension = "terrariumctr"
+    static let machine = UTType(exportedAs: "local.terrarium.machine")
+    static let fileExtension = "terra"
 }
 
 enum BundleError: LocalizedError {
