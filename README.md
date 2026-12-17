@@ -1,6 +1,10 @@
-# Terrarium
+<p align="center">
+  <img src="docs/icon.png" width="128" height="128" alt="Terrarium icon: a glass cloche over a sprout">
+</p>
 
-Virtual machines and containers as ordinary Mac documents.
+<h1 align="center">Terrarium</h1>
+
+<p align="center">Virtual machines and containers as ordinary Mac documents.</p>
 
 There is no manager window. A machine is a file (a package) you keep anywhere
 in Finder. Double-click it and it boots. While it runs, its Dock icon is a live
