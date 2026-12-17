@@ -75,7 +75,10 @@ enum Networking {
             if l.hasPrefix("ip_address=") { ip = String(l.dropFirst(11)) }
             if l.hasPrefix("lease=0x") { lease = UInt64(l.dropFirst(8), radix: 16) ?? 0 }
             if l.hasPrefix("hw_address="), let comma = l.firstIndex(of: ",") {
-                matches = normalize(String(l[l.index(after: comma)...])) == want
+                let value = normalize(String(l[l.index(after: comma)...]))
+                // "1,<mac>" for most clients; "ff,<IAID><DUID>" for DUID clients such
+                // as Alpine's dhcpcd, whose DUID-LL/LLT ends with the MAC address.
+                matches = value == want || (l.hasPrefix("hw_address=ff,") && value.hasSuffix(":" + want))
             }
             if l == "}", matches, let ip, lease >= (best?.lease ?? 0) { best = (ip, lease) }
         }

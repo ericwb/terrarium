@@ -59,8 +59,10 @@ ARM64 ISOs instead of x86_64 ones.
 ## Using it
 
 - **Ready-made Linux (fastest):** open Terrarium.app (or press ⌘N), choose
-  Linux ▸ *Ready-made image*, pick a distribution (Ubuntu 26.04 LTS, Ubuntu
-  24.04 LTS or Debian 13), and enter a user name and password. Terrarium
+  Linux ▸ *Ready-made image*, pick a distribution, and enter a user name and
+  password. Available: Ubuntu 26.04 LTS and 24.04 LTS, Debian 13, Fedora Cloud
+  (newest release), AlmaLinux 10, Rocky Linux 10, CentOS Stream 10, openSUSE
+  Tumbleweed and Alpine 3.25. Terrarium
   downloads the official cloud image once (cached in
   `~/Library/Caches/Terrarium/Images`), prepares the disk and boots straight to
   a login prompt, usually in under a minute. cloud-init creates your account

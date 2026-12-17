@@ -628,18 +628,24 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             throw VMError("This machine was made from an image Terrarium no longer knows (\(bundle.config.cloudImage ?? "?")).")
         }
         state = .preparing
-        if !image.isCached {
+        var file = image.cachedFile
+        if file == nil {
+            showProgress("Finding \(image.name)…")
+            let url = try await image.resolveURL()
+            let dest = CloudImage.cacheDirectory.appendingPathComponent(url.lastPathComponent)
             showProgress("Downloading \(image.name)…")
-            try await Downloader(progress: progress).download(image.url, to: image.cachedURL)
+            try await Downloader(progress: progress).download(url, to: dest)
+            file = dest
         }
+        guard let file else { return }
         progress.fraction = nil
         showProgress("Preparing the disk…")
         let disk = bundle.diskURL
         let bytes = (bundle.config.diskGiB ?? 64) * 1024 * 1024 * 1024
-        try await Task.detached(priority: .userInitiated) { try image.makeDisk(at: disk, sizeBytes: bytes) }.value
+        try await Task.detached(priority: .userInitiated) { try image.makeDisk(from: file, at: disk, sizeBytes: bytes) }.value
         bundle.config.installed = true
         try bundle.save()
-        Log.info("\(bundle.displayName): disk prepared from \(image.cacheFileName)")
+        Log.info("\(bundle.displayName): disk prepared from \(file.lastPathComponent)")
         progress.phase = "Starting…"
     }
 

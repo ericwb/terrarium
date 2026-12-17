@@ -54,7 +54,7 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
                 let config = m.config()
                 let bundle = try MachineBundle.create(at: url, config: config)
                 if config.cloudImage != nil {
-                    try CloudInit(user: m.user, password: m.password,
+                    try CloudInit(family: m.cloudImage.family, user: m.user, password: m.password,
                                   hostname: CloudInit.hostname(for: url.deletingPathExtension().lastPathComponent),
                                   instanceID: config.id).writeSeed(to: bundle.file("seed.iso"))
                 }
@@ -290,7 +290,11 @@ struct NewMachineView: View {
                         }
                         if model.source == .ready {
                             Picker("Distribution", selection: $model.cloudImage) {
-                                ForEach(CloudImage.catalog) { Text($0.name).tag($0) }
+                                ForEach(CloudImage.sections, id: \.0) { section, images in
+                                    Section(section) {
+                                        ForEach(images) { Text($0.name).tag($0) }
+                                    }
+                                }
                             }
                         } else {
                             if let warning = model.architectureWarning {
