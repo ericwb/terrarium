@@ -17,32 +17,118 @@ struct CloudImage: Identifiable, Hashable {
         case qcow2               // converted to raw
         case tarXZ(entry: String) // a raw disk inside a .tar.xz
     }
+    /// Distribution families differ in admin group, shell, init system and packages.
+    enum Family: Hashable { case debian, redhat, suse, alpine }
+    /// Where the image comes from.
+    enum Source: Hashable {
+        case fixed(arm64: URL, x86_64: URL)
+        /// Fedora: newest release under /releases/, newest Generic cloud image in it.
+        case fedoraLatest
+    }
     let id: String
     let name: String           // "Ubuntu 26.04 LTS"
     let shortName: String      // machine name default
-    let symbol: String
+    let section: String        // Distribution menu section
+    let family: Family
     let downloadMB: Int        // approximate, for the wizard
     let format: Format
-    let arm64: URL
-    let x86_64: URL
+    let source: Source
 
-    var url: URL { Host.isAppleSilicon ? arm64 : x86_64 }
-    var cacheFileName: String { url.lastPathComponent }
+    private static func fixed(_ arm: String, _ x86: String) -> Source {
+        .fixed(arm64: URL(string: arm)!, x86_64: URL(string: x86)!)
+    }
 
     static let catalog: [CloudImage] = [
-        CloudImage(id: "ubuntu-26.04", name: "Ubuntu 26.04 LTS", shortName: "Ubuntu 26.04", symbol: "circle.hexagongrid",
-                   downloadMB: 900, format: .qcow2,
-                   arm64: URL(string: "https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-arm64.img")!,
-                   x86_64: URL(string: "https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-amd64.img")!),
-        CloudImage(id: "ubuntu-24.04", name: "Ubuntu 24.04 LTS", shortName: "Ubuntu 24.04", symbol: "circle.hexagongrid",
-                   downloadMB: 600, format: .qcow2,
-                   arm64: URL(string: "https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-arm64.img")!,
-                   x86_64: URL(string: "https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.img")!),
-        CloudImage(id: "debian-13", name: "Debian 13 (trixie)", shortName: "Debian 13", symbol: "hurricane",
-                   downloadMB: 300, format: .tarXZ(entry: "disk.raw"),
-                   arm64: URL(string: "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-arm64.tar.xz")!,
-                   x86_64: URL(string: "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.tar.xz")!),
+        CloudImage(id: "ubuntu-26.04", name: "Ubuntu 26.04 LTS", shortName: "Ubuntu 26.04", section: "Ubuntu & Debian",
+                   family: .debian, downloadMB: 900, format: .qcow2,
+                   source: fixed("https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-arm64.img",
+                                 "https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-amd64.img")),
+        CloudImage(id: "ubuntu-24.04", name: "Ubuntu 24.04 LTS", shortName: "Ubuntu 24.04", section: "Ubuntu & Debian",
+                   family: .debian, downloadMB: 600, format: .qcow2,
+                   source: fixed("https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-arm64.img",
+                                 "https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.img")),
+        CloudImage(id: "debian-13", name: "Debian 13 (trixie)", shortName: "Debian 13", section: "Ubuntu & Debian",
+                   family: .debian, downloadMB: 300, format: .tarXZ(entry: "disk.raw"),
+                   source: fixed("https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-arm64.tar.xz",
+                                 "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.tar.xz")),
+        CloudImage(id: "fedora", name: "Fedora Cloud (latest)", shortName: "Fedora", section: "Red Hat family",
+                   family: .redhat, downloadMB: 570, format: .qcow2, source: .fedoraLatest),
+        CloudImage(id: "almalinux-10", name: "AlmaLinux 10", shortName: "AlmaLinux 10", section: "Red Hat family",
+                   family: .redhat, downloadMB: 450, format: .qcow2,
+                   source: fixed("https://repo.almalinux.org/almalinux/10/cloud/aarch64/images/AlmaLinux-10-GenericCloud-latest.aarch64.qcow2",
+                                 "https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2")),
+        CloudImage(id: "rocky-10", name: "Rocky Linux 10", shortName: "Rocky Linux 10", section: "Red Hat family",
+                   family: .redhat, downloadMB: 470, format: .qcow2,
+                   source: fixed("https://dl.rockylinux.org/pub/rocky/10/images/aarch64/Rocky-10-GenericCloud-Base.latest.aarch64.qcow2",
+                                 "https://dl.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2")),
+        CloudImage(id: "centos-stream-10", name: "CentOS Stream 10", shortName: "CentOS Stream 10", section: "Red Hat family",
+                   family: .redhat, downloadMB: 900, format: .qcow2,
+                   source: fixed("https://cloud.centos.org/centos/10-stream/aarch64/images/CentOS-Stream-GenericCloud-10-latest.aarch64.qcow2",
+                                 "https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-latest.x86_64.qcow2")),
+        CloudImage(id: "opensuse-tumbleweed", name: "openSUSE Tumbleweed", shortName: "openSUSE Tumbleweed", section: "Other",
+                   family: .suse, downloadMB: 290, format: .qcow2,
+                   source: fixed("https://download.opensuse.org/ports/aarch64/tumbleweed/appliances/openSUSE-Tumbleweed-Minimal-VM.aarch64-Cloud.qcow2",
+                                 "https://download.opensuse.org/tumbleweed/appliances/openSUSE-Tumbleweed-Minimal-VM.x86_64-Cloud.qcow2")),
+        CloudImage(id: "alpine-3.25", name: "Alpine 3.25", shortName: "Alpine 3.25", section: "Other",
+                   family: .alpine, downloadMB: 200, format: .qcow2,
+                   source: fixed("https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.0-aarch64-cloudinit-r0.qcow2",
+                                 "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.0-x86_64-cloudinit-r0.qcow2")),
     ]
+
+    /// Catalog entries grouped for the wizard's menu, in catalog order.
+    static var sections: [(String, [CloudImage])] {
+        var out: [(String, [CloudImage])] = []
+        for c in catalog {
+            if let i = out.firstIndex(where: { $0.0 == c.section }) { out[i].1.append(c) } else { out.append((c.section, [c])) }
+        }
+        return out
+    }
+
+    private var fixedURL: URL? {
+        if case let .fixed(arm, x86) = source { return Host.isAppleSilicon ? arm : x86 }
+        return nil
+    }
+
+    /// The download URL. Fedora's file name changes with every release, so it's
+    /// looked up from the mirror's directory listings.
+    func resolveURL() async throws -> URL {
+        if let fixedURL { return fixedURL }
+        let arch = Host.isAppleSilicon ? "aarch64" : "x86_64"
+        let releases = URL(string: "https://download.fedoraproject.org/pub/fedora/linux/releases/")!
+        let versions = try await Self.listing(releases, #"href="(\d+)/""#).compactMap(Int.init).sorted()
+        for v in versions.reversed() {   // newest release that has cloud images for this Mac
+            let dir = releases.appendingPathComponent("\(v)/Cloud/\(arch)/images/")
+            let files = (try? await Self.listing(dir, #"href="\.?/?(Fedora-Cloud-Base-Generic-[^"/]+\.qcow2)""#)) ?? []
+            if let newest = files.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }).last {
+                return dir.appendingPathComponent(newest)
+            }
+        }
+        throw VMError("Couldn’t find a Fedora Cloud image for \(arch).")
+    }
+
+    private static func listing(_ url: URL, _ pattern: String) async throws -> [String] {
+        let (data, _) = try await URLSession.shared.data(from: url)
+        let html = String(decoding: data, as: UTF8.self)
+        let re = try NSRegularExpression(pattern: pattern)
+        return re.matches(in: html, range: NSRange(html.startIndex..., in: html)).compactMap {
+            Range($0.range(at: 1), in: html).map { String(html[$0]) }
+        }
+    }
+
+    /// An already-downloaded copy of this image, if any.
+    var cachedFile: URL? {
+        let fm = FileManager.default
+        if let fixedURL {
+            let f = Self.cacheDirectory.appendingPathComponent(fixedURL.lastPathComponent)
+            return fm.fileExists(atPath: f.path) ? f : nil
+        }
+        let arch = Host.isAppleSilicon ? "aarch64" : "x86_64"
+        let names = ((try? fm.contentsOfDirectory(atPath: Self.cacheDirectory.path)) ?? [])
+            .filter { $0.hasPrefix("Fedora-Cloud-Base-Generic-") && $0.hasSuffix(".\(arch).qcow2") }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        return names.last.map { Self.cacheDirectory.appendingPathComponent($0) }
+    }
+    var isCached: Bool { cachedFile != nil }
 
     static func named(_ id: String?) -> CloudImage? { catalog.first { $0.id == id } }
 
@@ -52,19 +138,16 @@ struct CloudImage: Identifiable, Hashable {
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }
-    var cachedURL: URL { Self.cacheDirectory.appendingPathComponent(cacheFileName) }
-    var isCached: Bool { FileManager.default.fileExists(atPath: cachedURL.path) }
-
-    /// Writes the image as a raw disk at `disk`, sized to at least `sizeBytes`.
-    func makeDisk(at disk: URL, sizeBytes: UInt64) throws {
+    /// Writes the downloaded `file` as a raw disk at `disk`, sized to at least `sizeBytes`.
+    func makeDisk(from file: URL, at disk: URL, sizeBytes: UInt64) throws {
         let fm = FileManager.default
         let tmp = disk.deletingLastPathComponent().appendingPathComponent(".disk-preparing")
         try? fm.removeItem(at: tmp)
         switch format {
         case .qcow2:
-            try QCOW2.convert(cachedURL, toRaw: tmp)
+            try QCOW2.convert(file, toRaw: tmp)
         case .tarXZ(let entry):
-            try Self.extractSparse(cachedURL, entry: entry, to: tmp)
+            try Self.extractSparse(file, entry: entry, to: tmp)
         }
         let h = try FileHandle(forWritingTo: tmp)
         let have = try h.seekToEnd()
@@ -123,6 +206,7 @@ extension CloudImage {
 // MARK: - cloud-init seed
 
 struct CloudInit {
+    var family: CloudImage.Family = .debian
     var user: String
     var password: String
     var hostname: String
@@ -165,6 +249,8 @@ struct CloudInit {
 
     func userData() -> String {
         func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "''") + "'" }
+        let groups = family == .debian ? "[adm, sudo]" : "[adm, wheel]"
+        let shell = family == .alpine ? "/bin/ash" : "/bin/bash"
         var y = """
         #cloud-config
         hostname: \(q(hostname))
@@ -173,8 +259,8 @@ struct CloudInit {
         users:
           - name: \(q(user))
             gecos: \(q(NSFullUserName()))
-            groups: [adm, sudo]
-            shell: /bin/bash
+            groups: \(groups)
+            shell: \(shell)
             sudo: 'ALL=(ALL) ALL'
             lock_passwd: false
             passwd: \(q(SHA512Crypt.hash(password)))
@@ -183,17 +269,38 @@ struct CloudInit {
         if !sshKeys.isEmpty {
             y += "    ssh_authorized_keys:\n" + sshKeys.map { "      - \(q($0))\n" }.joined()
         }
-        if mountShared {
-            // Terrarium's shared folders (Settings ▸ Sharing), mounted on first
-            // access: boots cleanly with none shared, and picks up folders added later.
+        switch family {
+        case .alpine:
+            // The cloud image ships doas, not sudo; tzdata lets the time zone apply.
+            // It also lacks the helper that prints SSH key fingerprints, which
+            // would otherwise mark setup as failed.
+            y += "packages: [sudo, tzdata]\nssh:\n  emit_keys_to_console: false\n"
+        case .suse:
+            // openSUSE's sudo asks for root's password by default; use the user's own.
             y += """
-            runcmd:
-              - [mkdir, -p, /mnt/terrarium]
-              - [sh, -c, "grep -q '^terrarium ' /etc/fstab || echo 'terrarium /mnt/terrarium virtiofs defaults,nofail,x-systemd.automount,x-systemd.mount-timeout=5 0 0' >> /etc/fstab"]
-              - [systemctl, daemon-reload]
-              - [systemctl, restart, remote-fs.target, local-fs.target]
+            write_files:
+              - path: /etc/sudoers.d/90-terrarium
+                permissions: '0440'
+                content: |
+                  Defaults:\(user) !targetpw, !rootpw, !runaspw
 
             """
+        default:
+            break
+        }
+        var cmds = ["[mkdir, -p, /mnt/terrarium]"]
+        if mountShared {
+            // Terrarium's shared folders (Settings ▸ Sharing). systemd mounts on first
+            // access, so a boot with nothing shared stays clean and folders added later work.
+            if family == .alpine {
+                cmds += [#"[sh, -c, "grep -q '^terrarium ' /etc/fstab || echo 'terrarium /mnt/terrarium virtiofs defaults,nofail 0 0' >> /etc/fstab"]"#,
+                         #"[sh, -c, "mount /mnt/terrarium 2>/dev/null || true"]"#]
+            } else {
+                cmds += [#"[sh, -c, "grep -q '^terrarium ' /etc/fstab || echo 'terrarium /mnt/terrarium virtiofs defaults,nofail,x-systemd.automount,x-systemd.mount-timeout=5 0 0' >> /etc/fstab"]"#,
+                         "[systemctl, daemon-reload]",
+                         "[systemctl, restart, remote-fs.target, local-fs.target]"]
+            }
+            y += "runcmd:\n" + cmds.map { "  - \($0)\n" }.joined()
         }
         return y
     }
@@ -203,8 +310,11 @@ struct CloudInit {
     /// DHCP on the virtual NIC, identified by its MAC address: systemd-networkd
     /// otherwise sends a machine-id DUID, and Terrarium finds a guest's IP
     /// address by MAC in the Mac's DHCP leases.
-    func networkConfig() -> String {
-        """
+    func networkConfig() -> String? {
+        // Alpine names the card eth0 and its ifupdown renderer can't take a name
+        // pattern; its default DHCP (udhcpc) already identifies itself by MAC.
+        if family == .alpine { return nil }
+        return """
         version: 2
         ethernets:
           primary:
@@ -225,7 +335,9 @@ struct CloudInit {
         defer { try? fm.removeItem(at: dir) }
         try userData().write(to: dir.appendingPathComponent("user-data"), atomically: true, encoding: .utf8)
         try metaData().write(to: dir.appendingPathComponent("meta-data"), atomically: true, encoding: .utf8)
-        try networkConfig().write(to: dir.appendingPathComponent("network-config"), atomically: true, encoding: .utf8)
+        if let net = networkConfig() {
+            try net.write(to: dir.appendingPathComponent("network-config"), atomically: true, encoding: .utf8)
+        }
         try? fm.removeItem(at: iso)
         try run("/usr/bin/hdiutil", ["makehybrid", "-quiet", "-iso", "-joliet", "-default-volume-name", "cidata",
                                      "-o", iso.path, dir.path])
