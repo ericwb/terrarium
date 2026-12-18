@@ -68,6 +68,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             if c.kind == .container, SettingsModel.needsRestart(bundle.config, c) { c.needsRecreate = true }
             bundle.config = c
             do { try bundle.save() } catch { NSAlert(error: error).runModal(); return }
+            QuickLookCard.write(for: bundle)
         }
         close()
     }

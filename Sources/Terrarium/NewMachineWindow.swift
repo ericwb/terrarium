@@ -60,6 +60,7 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
                 // Give the new file a placeholder icon until it has a screen to show.
                 let icon = PreviewTileView.render(image: nil, kind: config.kind, brand: DistroBrand.of(config), state: nil, size: 512)
                 NSWorkspace.shared.setIcon(icon, forFile: url.path, options: [])
+                QuickLookCard.write(for: bundle)
                 self.window?.delegate = nil
                 self.close()
                 self.onCreated(url)

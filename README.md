@@ -9,6 +9,8 @@
 There is no manager window. A machine is a file (a package) you keep anywhere
 in Finder. Double-click it and it boots. While it runs, its Dock icon is a live
 thumbnail of its screen, and its Finder icon keeps the last frame after it stops.
+Select one and press Space for a Quick Look card: its last screen, what it runs,
+CPUs, memory, disk use, network and shared folders.
 Duplicate a machine in Finder to clone it: the copy gets its own identity and
 network address the first time it opens, so both can run at once.
 

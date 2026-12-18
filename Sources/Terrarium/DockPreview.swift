@@ -52,7 +52,10 @@ final class DockPreview {
 
     /// Writes preview.png and makes the bundle's Finder icon show the screen.
     func stampFinderIcon() {
-        guard let session, hasFreshFrame, let img = tile.image else { return }
+        guard let session else { return }
+        // The Quick Look card follows every stamp: settings, suspension, last frame.
+        defer { QuickLookCard.write(for: session.bundle, screen: hasFreshFrame ? tile.image : nil) }
+        guard hasFreshFrame, let img = tile.image else { return }
         lastFinderStamp = Date()
         let rep = NSBitmapImageRep(cgImage: img)
         if let png = rep.representation(using: .png, properties: [:]) {
