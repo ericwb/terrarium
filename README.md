@@ -121,6 +121,11 @@ ARM64 ISOs instead of x86_64 ones.
   Text consoles, installers and macOS guests can't share it: **Paste as
   Keystrokes** types the Mac's clipboard text into the machine instead, as a
   US keyboard would (characters it lacks are left out).
+- **Updates:** Terrarium checks for a new release at launch (at most once a
+  day) and offers a download; it never installs anything itself. Turn it off,
+  or check now, in the Terrarium menu. Builds made without `VERSION` (local
+  development builds) don't check automatically. While the repository is
+  private the check can't see releases and stays silent.
 - **Guest shuts down:** the app instance quits, like closing an app.
 
 ## Bundle layout

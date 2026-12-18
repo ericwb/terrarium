@@ -43,6 +43,9 @@ find "$BIN" -maxdepth 1 -name '*.bundle' -exec cp -R {} "$APP/Contents/Resources
 
 if [ -n "${VERSION:-}" ]; then
   plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
+else
+  # No release version: a development build, which skips automatic update checks.
+  plutil -replace TerrariumDevelopmentBuild -bool true "$APP/Contents/Info.plist"
 fi
 if [ -n "${BUILD_NUMBER:-}" ]; then
   plutil -replace CFBundleVersion -string "$BUILD_NUMBER" "$APP/Contents/Info.plist"
