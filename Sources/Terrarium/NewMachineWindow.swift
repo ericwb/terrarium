@@ -49,24 +49,38 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
         panel.directoryURL = machines
         panel.beginSheetModal(for: window) { [weak self] r in
             guard r == .OK, let url = panel.url, let self else { return }
-            do {
-                let config = m.config()
-                let bundle = try MachineBundle.create(at: url, config: config)
-                if config.cloudImage != nil {
-                    try CloudInit(family: m.cloudImage.family, user: m.user, password: m.password,
-                                  hostname: CloudInit.hostname(for: url.deletingPathExtension().lastPathComponent),
-                                  instanceID: config.id).writeSeed(to: bundle.file("seed.iso"))
-                }
-                // Give the new file a placeholder icon until it has a screen to show.
-                let icon = PreviewTileView.render(image: nil, kind: config.kind, brand: DistroBrand.of(config), state: nil, size: 512)
-                NSWorkspace.shared.setIcon(icon, forFile: url.path, options: [])
-                QuickLookCard.write(for: bundle)
-                self.window?.delegate = nil
-                self.close()
-                self.onCreated(url)
-            } catch {
-                NSAlert(error: error).beginSheetModal(for: window)
+            Task { await self.create(m, at: url, in: window) }
+        }
+    }
+
+    private func create(_ m: NewMachineModel, at url: URL, in window: NSWindow) async {
+        do {
+            let config = m.config()
+            let hostname = CloudInit.hostname(for: url.deletingPathExtension().lastPathComponent)
+            // A runner needs its registration token before the seed is written.
+            var runner: GitHubRunner.Setup?
+            if m.isRunner, let target = GitHubRunner.Target(m.runnerTarget) {
+                m.preparing = true
+                defer { m.preparing = false }
+                runner = try await GitHubRunner.prepare(target: target, labels: GitHubRunner.labels(m.runnerLabels),
+                                                        name: hostname, token: m.runnerToken)
             }
+            let bundle = try MachineBundle.create(at: url, config: config)
+            if config.cloudImage != nil {
+                var seed = CloudInit(family: m.cloudImage.family, user: m.user, password: m.password,
+                                     hostname: hostname, instanceID: config.id)
+                seed.runner = runner
+                try seed.writeSeed(to: bundle.file("seed.iso"))
+            }
+            // Give the new file a placeholder icon until it has a screen to show.
+            let icon = PreviewTileView.render(image: nil, kind: config.kind, brand: DistroBrand.of(config), state: nil, size: 512)
+            NSWorkspace.shared.setIcon(icon, forFile: url.path, options: [])
+            QuickLookCard.write(for: bundle)
+            self.window?.delegate = nil
+            self.close()
+            self.onCreated(url)
+        } catch {
+            NSAlert(error: error).beginSheetModal(for: window) { _ in }
         }
     }
 }
@@ -95,6 +109,12 @@ final class NewMachineModel: ObservableObject {
     @Published var command = ""
     @Published var ports = ""
     @Published var shareHome = false
+    // Ready-made GitHub Actions runner
+    @Published var runnerTarget = ""
+    @Published var runnerLabels = "terrarium"
+    @Published var runnerToken = ""
+    @Published var preparing = false   // getting the runner's registration token
+    var isRunner: Bool { kind == .linux && source == .ready && cloudImage.role == .githubRunner }
     /// Set when the wizard was opened from an installer file in Finder.
     @Published var fromInstaller = false
 
@@ -206,7 +226,7 @@ final class NewMachineModel: ObservableObject {
 
     var canCreate: Bool {
         switch kind {
-        case .linux: return source == .ready ? accountProblem == nil : installMedia != nil
+        case .linux: return source == .ready ? accountProblem == nil && runnerProblem == nil && !preparing : installMedia != nil
         case .macOS: return true
         case .container: return !image.trimmingCharacters(in: .whitespaces).isEmpty
         }
@@ -220,6 +240,14 @@ final class NewMachineModel: ObservableObject {
         return nil
     }
 
+    /// Why the runner can't be set up yet (nil when it can, or isn't a runner).
+    var runnerProblem: String? {
+        guard isRunner else { return nil }
+        if runnerTarget.trimmingCharacters(in: .whitespaces).isEmpty { return "Enter the repository (owner/repo) or organization to register with." }
+        if GitHubRunner.Target(runnerTarget) == nil { return "Use owner/repo, an organization name, or a github.com URL." }
+        return nil
+    }
+
     func config() -> MachineConfig {
         var c = MachineConfig(kind: kind, cpus: cpus, memoryMiB: UInt64(memoryGiB) * 1024)
         switch kind {
@@ -227,6 +255,7 @@ final class NewMachineModel: ObservableObject {
             c.diskGiB = UInt64(diskGiB)
             if kind == .linux && source == .ready {
                 c.cloudImage = cloudImage.id
+                if isRunner { c.githubRunner = GitHubRunner.Target(runnerTarget)?.url }
             } else {
                 c.installMedia = installMedia?.path
             }
@@ -310,6 +339,13 @@ struct NewMachineView: View {
                             SecureField("Password", text: $model.password, prompt: Text("For login and sudo"))
                             SecureField("Confirm", text: $model.confirmPassword, prompt: Text("Type it again"))
                         }
+                        if model.isRunner {
+                            Section("GitHub") {
+                                TextField("Register with", text: $model.runnerTarget, prompt: Text("owner/repo or organization"))
+                                TextField("Labels", text: $model.runnerLabels, prompt: Text("terrarium"))
+                                SecureField("Token", text: $model.runnerToken, prompt: Text("Optional: gets one with gh"))
+                            }
+                        }
                     }
                     Section("Resources") {
                         resources(disk: true)
@@ -362,6 +398,8 @@ struct NewMachineView: View {
         switch model.kind {
         case .linux:
             guard model.source == .ready else { return "The disc is ejected when the installer restarts." }
+            if model.preparing { return "Getting a runner registration token…" }
+            if let problem = model.runnerProblem, model.accountProblem == nil { return problem }
             if model.password.isEmpty || model.accountProblem == nil {
                 let keys = CloudInit.hostSSHKeyNames()
                 let ssh = keys.isEmpty ? "" : " Adds your SSH key\(keys.count == 1 ? "" : "s")."

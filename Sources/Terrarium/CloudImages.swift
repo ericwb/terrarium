@@ -42,6 +42,9 @@ struct CloudImage: Identifiable, Hashable {
     let format: Format
     let source: Source
     let checksums: Checksums
+    /// What the first boot sets up besides the account.
+    enum Role: Hashable { case plain, githubRunner }
+    var role: Role = .plain
 
     private static func fixed(_ arm: String?, _ x86: String) -> Source {
         .fixed(arm64: arm.map { URL(string: $0)! }, x86_64: URL(string: x86)!)
@@ -64,6 +67,12 @@ struct CloudImage: Identifiable, Hashable {
                    source: fixed("https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-arm64.img",
                                  "https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.img"),
                    checksums: .list("SHA256SUMS")),
+        CloudImage(id: "github-runner-ubuntu-24.04", name: "GitHub Actions runner (Ubuntu 24.04)", shortName: "GitHub Runner",
+                   section: "Services", family: .debian, downloadMB: 600, format: .qcow2,
+                   // The same image as Ubuntu 24.04, so they share one download.
+                   source: fixed("https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-arm64.img",
+                                 "https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.img"),
+                   checksums: .list("SHA256SUMS"), role: .githubRunner),
         CloudImage(id: "debian-13", name: "Debian 13 (trixie)", shortName: "Debian 13", section: "Ubuntu & Debian",
                    family: .debian, downloadMB: 300, format: .tarXZ(entry: "disk.raw"),
                    source: fixed("https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-arm64.tar.xz",
@@ -308,6 +317,8 @@ struct CloudInit {
     var instanceID: String
     var sshKeys: [String] = CloudInit.hostSSHKeys()
     var mountShared = true
+    /// Set for a ready-made GitHub Actions runner.
+    var runner: GitHubRunner.Setup?
 
     /// The public keys in ~/.ssh, so `ssh user@<ip>` works right away.
     static func hostSSHKeys() -> [String] {
@@ -383,6 +394,13 @@ struct CloudInit {
         default:
             break
         }
+        if let runner {
+            // Tools most workflows expect, then the runner itself (see GitHubRunner.script).
+            y += "package_update: true\npackages: [git, curl, jq, unzip, build-essential, docker.io]\n"
+            y += "write_files:\n  - path: \(GitHubRunner.scriptPath)\n    permissions: '0700'\n    content: |\n"
+            y += GitHubRunner.script(runner, user: user).split(separator: "\n", omittingEmptySubsequences: false)
+                .map { $0.isEmpty ? "\n" : "      \($0)\n" }.joined()
+        }
         var cmds = ["[mkdir, -p, /mnt/terrarium]"]
         if mountShared {
             // Terrarium's shared folders (Settings ▸ Sharing). systemd mounts on first
@@ -395,6 +413,9 @@ struct CloudInit {
                          "[systemctl, daemon-reload]",
                          "[systemctl, restart, remote-fs.target, local-fs.target]"]
             }
+        }
+        if runner != nil { cmds.append("[bash, \(GitHubRunner.scriptPath)]") }
+        if mountShared || runner != nil {
             y += "runcmd:\n" + cmds.map { "  - \($0)\n" }.joined()
         }
         return y
@@ -655,6 +676,8 @@ struct DistroBrand: Equatable {
     let red: Double, green: Double, blue: Double
 
     private static let all: [(keys: [String], brand: DistroBrand)] = [
+        // First: "github-runner-ubuntu-24.04" is a runner, not plain Ubuntu.
+        (["github"], DistroBrand(name: "GitHub Actions runner", logo: "githubactions", red: 0.13, green: 0.53, blue: 1.0)),
         (["ubuntu"], DistroBrand(name: "Ubuntu", logo: "ubuntu", red: 0.91, green: 0.33, blue: 0.13)),
         (["debian"], DistroBrand(name: "Debian", logo: "debian", red: 0.66, green: 0.11, blue: 0.20)),
         (["fedora"], DistroBrand(name: "Fedora", logo: "fedora", red: 0.32, green: 0.64, blue: 0.85)),

@@ -81,6 +81,20 @@ ARM64 ISOs instead of x86_64 ones.
   grows the root partition to the disk size you chose, and mounts shared
   folders at `/mnt/terrarium` on first use. Then `ssh <user>@<ip>`
   (Machine ▸ Copy IP Address) works right away.
+- **GitHub Actions runner:** Linux ▸ *Ready-made image* ▸ *GitHub Actions
+  runner (Ubuntu 24.04)*. Enter a repository (`owner/repo`) or organization
+  and labels (default `terrarium`). Terrarium gets a registration token
+  with your GitHub CLI sign-in (`gh auth login`; you need admin rights on
+  the repo or org), or you can paste one from the repo's Settings ▸ Actions ▸
+  Runners ▸ New runner. On first boot the machine installs git, Docker and
+  build tools, downloads GitHub's latest runner (checked against the SHA-256
+  in its release notes), registers it under the machine's name, and runs it
+  as a service; it shows up in Settings ▸ Actions ▸ Runners a few minutes
+  later. Use it with `runs-on: [self-hosted, terrarium]`. The token works
+  once and expires within an hour, so start the machine soon after creating
+  it. A Finder copy drops the original's registration rather than impersonate
+  it; to retire a runner, remove it in GitHub's settings and delete the
+  machine. Setup logs: `/var/log/terrarium-runner.log`.
 - **New VM from an installer:** open a Linux `.iso` for your Mac's architecture
   (ARM64 on Apple silicon, x86_64 on Intel), or a macOS `.ipsw` (Apple silicon) with Terrarium. Choose File ▸ Open With ▸ Terrarium, or make Terrarium the
   default with Get Info ▸ Open with ▸ Change All, and then a plain

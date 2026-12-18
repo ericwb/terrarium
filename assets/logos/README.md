@@ -12,6 +12,7 @@ See each project's guidelines before using them elsewhere:
 | Fedora | https://fedoraproject.org/wiki/Legal:Trademark_guidelines |
 | AlmaLinux | https://almalinux.org/p/the-almalinux-os-trademark-usage-policy/ |
 | Arch Linux | https://wiki.archlinux.org/index.php/DeveloperWiki:TrademarkPolicy |
+| GitHub Actions | https://github.com/logos |
 | Kali Linux | https://www.kali.org/docs/policy/trademark/ |
 | openSUSE | https://en.opensuse.org/Portal:Artwork |
 | Rocky Linux, CentOS, Alpine Linux, Linux Mint | the projects' websites |
