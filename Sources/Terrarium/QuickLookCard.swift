@@ -23,7 +23,9 @@ enum QuickLookCard {
         let card = Card(name: bundle.displayName, screen: image, lines: lines(for: bundle),
                         suspended: bundle.exists("state.vzsave"))
         let renderer = ImageRenderer(content: card.frame(width: width))
-        renderer.scale = 2
+        // 1x: Quick Look sizes its window from the image's pixel count (it
+        // ignores DPI), so a 2x card opened at twice the size, nearly full screen.
+        renderer.scale = 1
         guard let cg = renderer.cgImage,
               let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else { return }
         let dir = bundle.file("QuickLook")
