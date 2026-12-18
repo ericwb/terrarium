@@ -7,7 +7,7 @@ import AppKit
 /// instance of Terrarium for the new one, so every running machine has its own
 /// Dock icon (showing its screen), its own windows and its own Cmd-Tab entry.
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     private var session: MachineSession?
     private var preview: DockPreview?
     private var creator: NewMachineWindowController?
@@ -29,10 +29,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let i = args.firstIndex(of: "--settings"), i + 1 < args.count {
             showSettings(for: URL(fileURLWithPath: args[i + 1]))
         }
+        UpdateChecker.checkAtLaunch()
         // Give a Finder open event a moment to arrive before offering "New Machine".
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             if !self.handledOpen && self.session == nil { self.showCreator() }
         }
+    }
+
+    @objc func checkForUpdates(_ sender: Any?) { UpdateChecker.checkNow() }
+
+    @objc func toggleAutomaticUpdateChecks(_ sender: Any?) { UpdateChecker.automatic.toggle() }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleAutomaticUpdateChecks(_:)) { item.state = UpdateChecker.automatic ? .on : .off }
+        return true
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -231,6 +241,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: "Check for Updates Automatically", action: #selector(toggleAutomaticUpdateChecks(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Settings…", action: #selector(openMachineSettings(_:)), keyEquivalent: ",")
         appMenu.addItem(.separator())
