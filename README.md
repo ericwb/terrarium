@@ -40,6 +40,7 @@ Needs macOS 14+ and Xcode. Containers also need
 | macOS VMs | ✓ | — |
 | Suspend on quit, resume on open | ✓ | — (quitting shuts the VM down) |
 | Rosetta for Intel Linux programs | ✓ | — |
+| Nested virtualization (KVM in a Linux guest) | M3 or later, macOS 15+ | — |
 | Containers | ✓ | — |
 
 On Intel Macs the wizard only offers Linux, and its architecture warning flags
@@ -99,7 +100,7 @@ ARM64 ISOs instead of x86_64 ones.
   right-click it in Finder ▸ Quick Actions/Services ▸ *Terrarium Machine
   Settings*, ⌥-double-click it, or use File ▸ Machine Settings…. Change CPUs,
   memory, disk size (grow only), network, shared folders, CD/DVD drive and
-  Rosetta; for containers, image, command, ports, environment and volumes.
+  Rosetta, nested virtualization; for containers, image, command, ports, environment and volumes.
   Network and CD/DVD changes apply live; others offer *Restart to Apply*.
 - **Network:** *Shared with Mac (NAT)* (default; the Mac can reach the VM at
   its 192.168.64.x address, shown in Settings and Machine ▸ Copy IP Address)

@@ -86,6 +86,7 @@ final class SettingsModel: ObservableObject {
     @Published var network: NetworkMode
     @Published var sharedFolders: [String]
     @Published var rosetta: Bool
+    @Published var nested: Bool
     @Published var installMedia: String?
     // Containers
     @Published var image: String
@@ -105,6 +106,7 @@ final class SettingsModel: ObservableObject {
         network = NetworkMode(c.network)
         sharedFolders = c.sharedFolders ?? []
         rosetta = c.rosetta ?? false
+        nested = c.nestedVirtualization ?? false
         installMedia = c.installMedia
         image = c.image ?? ""
         command = (c.command ?? []).joined(separator: " ")
@@ -136,6 +138,7 @@ final class SettingsModel: ObservableObject {
             c.network = network == .shared ? nil : network.raw
             c.sharedFolders = sharedFolders.isEmpty ? nil : sharedFolders
             c.rosetta = rosetta ? true : nil
+            c.nestedVirtualization = nested ? true : nil
             c.installMedia = installMedia
         }
         return c
@@ -235,6 +238,21 @@ struct SettingsView: View {
             Stepper("CPUs: \(model.cpus)", value: $model.cpus, in: 1...cores)
             memoryRow
         }
+        if model.original.kind == .linux {
+            Section {
+                Toggle("Nested virtualization", isOn: $model.nested)
+                    .disabled(!Self.nestedSupported && !model.nested)
+            } footer: {
+                note(Self.nestedSupported
+                     ? "Lets the guest run its own virtual machines (KVM, or a hypervisor such as ESXi)."
+                     : "Needs a Mac with an M3 chip or later and macOS 15 or later.")
+            }
+        }
+    }
+
+    private static var nestedSupported: Bool {
+        if #available(macOS 15, *) { return VZGenericPlatformConfiguration.isNestedVirtualizationSupported }
+        return false
     }
 
     private var memoryRow: some View {
