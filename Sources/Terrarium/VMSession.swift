@@ -394,6 +394,30 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
 
     // MARK: - Controls
 
+    func perform(_ action: RemoteAction) {
+        Log.info("\(bundle.displayName): \(action.rawValue) requested from the command line")
+        switch action {
+        case .shutDown:
+            guard let vm, vm.canRequestStop else { return }
+            try? vm.requestStop()
+        case .forceStop:
+            forceStop()
+        case .suspend:
+            RemoteAction.quitApp()   // quitting suspends (or shuts down where it can't)
+        }
+    }
+
+    /// Pulls the plug. The framework reports only guest-initiated stops to its
+    /// delegate, so end the session here as guestDidStop would.
+    private func forceStop() {
+        guard let vm, vm.canStop else { return }
+        Task {
+            try? await vm.stop()
+            state = .stopped
+            if !quitting && !restarting { onFinished?(false) }
+        }
+    }
+
     func prepareToQuit(_ done: @escaping () -> Void) {
         quitting = true
         guard let vm, vm.state == .running || vm.state == .paused else { done(); return }
@@ -458,8 +482,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
                 try? self?.vm?.requestStop()
             },
             NSMenuItem(title: "Force Stop", key: "", enabled: running || paused) { [weak self] in
-                guard let vm = self?.vm else { return }
-                Task { try? await vm.stop() }
+                self?.forceStop()
             },
             .separator(),
             NSMenuItem(title: typing == nil ? "Paste as Keystrokes" : "Stop Typing", key: "v", modifiers: [.command, .option],
