@@ -545,6 +545,13 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             platform.machineIdentifier = try loadOrCreate("machine.id",
                 load: { VZGenericMachineIdentifier(dataRepresentation: $0) },
                 create: { VZGenericMachineIdentifier() }, data: { $0.dataRepresentation })
+            if c.nestedVirtualization == true {
+                guard #available(macOS 15, *), VZGenericPlatformConfiguration.isNestedVirtualizationSupported else {
+                    throw VMError("Nested virtualization needs a Mac with an M3 chip or later and macOS 15 or later. "
+                                  + "Turn it off in Settings ▸ General.")
+                }
+                platform.isNestedVirtualizationEnabled = true
+            }
             config.platform = platform
             let boot = VZEFIBootLoader()
             let vars = bundle.file("efi.vars")

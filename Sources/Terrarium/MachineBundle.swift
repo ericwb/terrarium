@@ -33,6 +33,9 @@ struct MachineConfig: Codable {
     /// macOS guests see them under /Volumes/My Shared Files.
     var sharedFolders: [String]?
     var rosetta: Bool?
+    /// Linux: expose hardware virtualization to the guest, so it can run its own
+    /// VMs (KVM, a hypervisor such as ESXi). Needs an M3 or later and macOS 15.
+    var nestedVirtualization: Bool?
     /// macOS: set once the restore image has been installed.
     /// Ready-made Linux: set once the cloud image has been turned into disk.img.
     var installed: Bool?
