@@ -348,9 +348,7 @@ struct SettingsView: View {
         } header: {
             Text("Shared Folders")
         } footer: {
-            note(model.original.kind == .linux
-                 ? "In the guest: sudo mount -t virtiofs terrarium /mnt"
-                 : "Shared folders appear in /Volumes/My Shared Files.")
+            note(sharingNote)
         }
         #if arch(arm64)
         if model.original.kind == .linux {
@@ -360,6 +358,13 @@ struct SettingsView: View {
             }
         }
         #endif
+    }
+
+    private var sharingNote: String {
+        let c = model.original
+        if c.kind == .macOS { return "Shared folders appear in /Volumes/My Shared Files." }
+        if c.cloudImage != nil { return "Shared folders appear in /mnt/terrarium." }
+        return "In the guest: sudo mount -t virtiofs terrarium /mnt"
     }
 
     // MARK: Container tabs

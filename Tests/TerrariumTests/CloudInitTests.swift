@@ -37,6 +37,13 @@ import Testing
         }
     }
 
+    @Test func archMatchesItsEthernetName() {
+        let net = config(.arch).networkConfig()
+        #expect(net?.contains(#"name: "eth*""#) == true)
+        #expect(config(.debian).networkConfig()?.contains(#"name: "en*""#) == true)
+        #expect(config(.arch).userData().contains("x-systemd.automount"))
+    }
+
     @Test func openSUSEAsksForTheUsersOwnPassword() {
         #expect(config(.suse).userData().contains("!targetpw"))
     }

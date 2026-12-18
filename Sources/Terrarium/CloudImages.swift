@@ -19,10 +19,11 @@ struct CloudImage: Identifiable, Hashable {
         case tarXZ(entry: String) // a raw disk inside a .tar.xz
     }
     /// Distribution families differ in admin group, shell, init system and packages.
-    enum Family: Hashable { case debian, redhat, suse, alpine }
+    enum Family: Hashable { case debian, redhat, suse, alpine, arch }
     /// Where the image comes from.
     enum Source: Hashable {
-        case fixed(arm64: URL, x86_64: URL)
+        /// arm64 is nil for images published for Intel only.
+        case fixed(arm64: URL?, x86_64: URL)
         /// Fedora: newest release under /releases/, newest Generic cloud image in it.
         case fedoraLatest
     }
@@ -42,8 +43,14 @@ struct CloudImage: Identifiable, Hashable {
     let source: Source
     let checksums: Checksums
 
-    private static func fixed(_ arm: String, _ x86: String) -> Source {
-        .fixed(arm64: URL(string: arm)!, x86_64: URL(string: x86)!)
+    private static func fixed(_ arm: String?, _ x86: String) -> Source {
+        .fixed(arm64: arm.map { URL(string: $0)! }, x86_64: URL(string: x86)!)
+    }
+
+    /// Whether this Mac can run the image (some are published for Intel only).
+    var isAvailable: Bool {
+        if case let .fixed(arm, _) = source, Host.isAppleSilicon { return arm != nil }
+        return true
     }
 
     static let catalog: [CloudImage] = [
@@ -90,12 +97,17 @@ struct CloudImage: Identifiable, Hashable {
                    source: fixed("https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.0-aarch64-cloudinit-r0.qcow2",
                                  "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.0-x86_64-cloudinit-r0.qcow2"),
                    checksums: .beside(".sha512")),
+        CloudImage(id: "arch", name: "Arch Linux (latest)", shortName: "Arch Linux", section: "Other",
+                   family: .arch, downloadMB: 550, format: .qcow2,
+                   source: fixed(nil,   // Arch publishes x86_64 only
+                                 "https://geo.mirror.pkgbuild.com/images/latest/Arch-Linux-x86_64-cloudimg.qcow2"),
+                   checksums: .beside(".SHA256")),
     ]
 
     /// Catalog entries grouped for the wizard's menu, in catalog order.
     static var sections: [(String, [CloudImage])] {
         var out: [(String, [CloudImage])] = []
-        for c in catalog {
+        for c in catalog where c.isAvailable {
             if let i = out.firstIndex(where: { $0.0 == c.section }) { out[i].1.append(c) } else { out.append((c.section, [c])) }
         }
         return out
@@ -110,6 +122,7 @@ struct CloudImage: Identifiable, Hashable {
     /// looked up from the mirror's directory listings.
     func resolveURL() async throws -> URL {
         if let fixedURL { return fixedURL }
+        guard isAvailable else { throw VMError("\(name) is published for Intel Macs only.") }
         let arch = Host.isAppleSilicon ? "aarch64" : "x86_64"
         let releases = URL(string: "https://download.fedoraproject.org/pub/fedora/linux/releases/")!
         let versions = try await Self.listing(releases, #"href="(\d+)/""#).compactMap(Int.init).sorted()
@@ -198,6 +211,7 @@ struct CloudImage: Identifiable, Hashable {
 
     /// An already-downloaded copy of this image, if any.
     var cachedFile: URL? {
+        guard isAvailable else { return nil }
         let fm = FileManager.default
         if let fixedURL {
             let f = Self.cacheDirectory.appendingPathComponent(fixedURL.lastPathComponent)
@@ -395,12 +409,14 @@ struct CloudInit {
         // Alpine names the card eth0 and its ifupdown renderer can't take a name
         // pattern; its default DHCP (udhcpc) already identifies itself by MAC.
         if family == .alpine { return nil }
+        // Arch's image boots with net.ifnames=0, so its card is eth0.
+        let names = family == .arch ? "eth*" : "en*"
         return """
         version: 2
         ethernets:
           primary:
             match:
-              name: "en*"
+              name: "\(names)"
             dhcp4: true
             dhcp6: true
             dhcp-identifier: mac

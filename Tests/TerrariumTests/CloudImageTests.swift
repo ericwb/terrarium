@@ -8,14 +8,30 @@ import Testing
         #expect(Set(ids).count == ids.count)
     }
 
-    @Test func fixedSourcesAreHTTPSForBothArchitectures() {
+    @Test func fixedSourcesAreHTTPSAndMatchTheirArchitecture() {
         for image in CloudImage.catalog {
             guard case let .fixed(arm, x86) = image.source else { continue }
-            #expect(arm.scheme == "https" && x86.scheme == "https", "\(image.id)")
+            #expect(x86.scheme == "https", "\(image.id)")
+            #expect(x86.lastPathComponent.contains("x86_64") || x86.lastPathComponent.contains("amd64"), "\(image.id)")
+            guard let arm else { continue }   // Intel only
+            #expect(arm.scheme == "https", "\(image.id)")
             #expect(arm != x86, "\(image.id) uses one URL for both architectures")
             #expect(arm.lastPathComponent.contains("aarch64") || arm.lastPathComponent.contains("arm64"), "\(image.id)")
-            #expect(x86.lastPathComponent.contains("x86_64") || x86.lastPathComponent.contains("amd64"), "\(image.id)")
         }
+    }
+
+    @Test func intelOnlyImagesAreHiddenOnAppleSilicon() throws {
+        let arch = try #require(CloudImage.named("arch"))
+        #expect(arch.isAvailable == !Host.isAppleSilicon)
+        #expect(CloudImage.sections.flatMap(\.1).contains(arch) == !Host.isAppleSilicon)
+        #expect(CloudImage.named("debian-13")?.isAvailable == true)
+    }
+
+    @Test func anIntelOnlyImageNeverFallsThroughToAnotherLookup() async throws {
+        let arch = try #require(CloudImage.named("arch"))
+        guard Host.isAppleSilicon else { return }
+        #expect(arch.cachedFile == nil)
+        await #expect(throws: (any Error).self) { try await arch.resolveURL() }
     }
 
     @Test func everyImageHasABrand() {
@@ -25,7 +41,7 @@ import Testing
     }
 
     @Test func sectionsCoverTheCatalog() {
-        #expect(CloudImage.sections.flatMap(\.1).count == CloudImage.catalog.count)
+        #expect(CloudImage.sections.flatMap(\.1).count == CloudImage.catalog.filter(\.isAvailable).count)
     }
 }
 
