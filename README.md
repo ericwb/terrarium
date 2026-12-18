@@ -9,6 +9,8 @@
 There is no manager window. A machine is a file (a package) you keep anywhere
 in Finder. Double-click it and it boots. While it runs, its Dock icon is a live
 thumbnail of its screen, and its Finder icon keeps the last frame after it stops.
+Duplicate a machine in Finder to clone it: the copy gets its own identity and
+network address the first time it opens, so both can run at once.
 
 Every machine is a `Name.terra` package; what runs depends on its kind:
 
@@ -65,8 +67,8 @@ ARM64 ISOs instead of x86_64 ones.
   password. Available: Ubuntu 26.04 LTS and 24.04 LTS, Debian 13, Fedora Cloud
   (newest release), AlmaLinux 10, Rocky Linux 10, CentOS Stream 10, openSUSE
   Tumbleweed and Alpine 3.25. Terrarium
-  downloads the official cloud image once (cached in
-  `~/Library/Caches/Terrarium/Images`), prepares the disk and boots straight to
+  downloads the official cloud image once, checks it against the checksum
+  its publisher lists (cached in `~/Library/Caches/Terrarium/Images`), prepares the disk and boots straight to
   a login prompt, usually in under a minute. cloud-init creates your account
   (with `sudo`), adds your `~/.ssh/*.pub` keys, uses your Mac's time zone,
   grows the root partition to the disk size you chose, and mounts shared

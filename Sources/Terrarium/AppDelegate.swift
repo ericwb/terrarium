@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             quitIfIdle()
             return
         }
+        if bundle.runningOwnerPID() == nil { bundle.renewIdentityIfCopied() }
 
         // ⌥-double-click: change settings instead of starting.
         if NSEvent.modifierFlags.contains(.option) {
@@ -127,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let bundle: MachineBundle
         do { bundle = try MachineBundle(url: url) } catch { NSAlert(error: error).runModal(); quitIfIdle(); return }
+        if bundle.runningOwnerPID() == nil { bundle.renewIdentityIfCopied() }
         if let pid = bundle.runningOwnerPID(), pid != getpid() {
             // Running in another Terrarium: its own Machine ▸ Settings… applies changes live.
             NSRunningApplication(processIdentifier: pid)?.activate()

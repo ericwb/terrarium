@@ -26,6 +26,12 @@ struct CloudImage: Identifiable, Hashable {
         /// Fedora: newest release under /releases/, newest Generic cloud image in it.
         case fedoraLatest
     }
+    /// Where the distribution publishes the image's checksum.
+    enum Checksums: Hashable {
+        case list(String)      // a sums file in the image's folder: SHA256SUMS, CHECKSUM…
+        case beside(String)    // a file next to the image: <image>.sha256
+        case fedoraRelease     // the release's *-CHECKSUM file in the image's folder
+    }
     let id: String
     let name: String           // "Ubuntu 26.04 LTS"
     let shortName: String      // machine name default
@@ -34,6 +40,7 @@ struct CloudImage: Identifiable, Hashable {
     let downloadMB: Int        // approximate, for the wizard
     let format: Format
     let source: Source
+    let checksums: Checksums
 
     private static func fixed(_ arm: String, _ x86: String) -> Source {
         .fixed(arm64: URL(string: arm)!, x86_64: URL(string: x86)!)
@@ -43,37 +50,46 @@ struct CloudImage: Identifiable, Hashable {
         CloudImage(id: "ubuntu-26.04", name: "Ubuntu 26.04 LTS", shortName: "Ubuntu 26.04", section: "Ubuntu & Debian",
                    family: .debian, downloadMB: 900, format: .qcow2,
                    source: fixed("https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-arm64.img",
-                                 "https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-amd64.img")),
+                                 "https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-amd64.img"),
+                   checksums: .list("SHA256SUMS")),
         CloudImage(id: "ubuntu-24.04", name: "Ubuntu 24.04 LTS", shortName: "Ubuntu 24.04", section: "Ubuntu & Debian",
                    family: .debian, downloadMB: 600, format: .qcow2,
                    source: fixed("https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-arm64.img",
-                                 "https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.img")),
+                                 "https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.img"),
+                   checksums: .list("SHA256SUMS")),
         CloudImage(id: "debian-13", name: "Debian 13 (trixie)", shortName: "Debian 13", section: "Ubuntu & Debian",
                    family: .debian, downloadMB: 300, format: .tarXZ(entry: "disk.raw"),
                    source: fixed("https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-arm64.tar.xz",
-                                 "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.tar.xz")),
+                                 "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.tar.xz"),
+                   checksums: .list("SHA512SUMS")),
         CloudImage(id: "fedora", name: "Fedora Cloud (latest)", shortName: "Fedora", section: "Red Hat family",
-                   family: .redhat, downloadMB: 570, format: .qcow2, source: .fedoraLatest),
+                   family: .redhat, downloadMB: 570, format: .qcow2, source: .fedoraLatest,
+                   checksums: .fedoraRelease),
         CloudImage(id: "almalinux-10", name: "AlmaLinux 10", shortName: "AlmaLinux 10", section: "Red Hat family",
                    family: .redhat, downloadMB: 450, format: .qcow2,
                    source: fixed("https://repo.almalinux.org/almalinux/10/cloud/aarch64/images/AlmaLinux-10-GenericCloud-latest.aarch64.qcow2",
-                                 "https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2")),
+                                 "https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2"),
+                   checksums: .list("CHECKSUM")),
         CloudImage(id: "rocky-10", name: "Rocky Linux 10", shortName: "Rocky Linux 10", section: "Red Hat family",
                    family: .redhat, downloadMB: 470, format: .qcow2,
                    source: fixed("https://dl.rockylinux.org/pub/rocky/10/images/aarch64/Rocky-10-GenericCloud-Base.latest.aarch64.qcow2",
-                                 "https://dl.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2")),
+                                 "https://dl.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2"),
+                   checksums: .list("CHECKSUM")),
         CloudImage(id: "centos-stream-10", name: "CentOS Stream 10", shortName: "CentOS Stream 10", section: "Red Hat family",
                    family: .redhat, downloadMB: 900, format: .qcow2,
                    source: fixed("https://cloud.centos.org/centos/10-stream/aarch64/images/CentOS-Stream-GenericCloud-10-latest.aarch64.qcow2",
-                                 "https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-latest.x86_64.qcow2")),
+                                 "https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-latest.x86_64.qcow2"),
+                   checksums: .list("CHECKSUM")),
         CloudImage(id: "opensuse-tumbleweed", name: "openSUSE Tumbleweed", shortName: "openSUSE Tumbleweed", section: "Other",
                    family: .suse, downloadMB: 290, format: .qcow2,
                    source: fixed("https://download.opensuse.org/ports/aarch64/tumbleweed/appliances/openSUSE-Tumbleweed-Minimal-VM.aarch64-Cloud.qcow2",
-                                 "https://download.opensuse.org/tumbleweed/appliances/openSUSE-Tumbleweed-Minimal-VM.x86_64-Cloud.qcow2")),
+                                 "https://download.opensuse.org/tumbleweed/appliances/openSUSE-Tumbleweed-Minimal-VM.x86_64-Cloud.qcow2"),
+                   checksums: .beside(".sha256")),
         CloudImage(id: "alpine-3.25", name: "Alpine 3.25", shortName: "Alpine 3.25", section: "Other",
                    family: .alpine, downloadMB: 200, format: .qcow2,
                    source: fixed("https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.0-aarch64-cloudinit-r0.qcow2",
-                                 "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.0-x86_64-cloudinit-r0.qcow2")),
+                                 "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.0-x86_64-cloudinit-r0.qcow2"),
+                   checksums: .beside(".sha512")),
     ]
 
     /// Catalog entries grouped for the wizard's menu, in catalog order.
@@ -114,6 +130,70 @@ struct CloudImage: Identifiable, Hashable {
         return re.matches(in: html, range: NSRange(html.startIndex..., in: html)).compactMap {
             Range($0.range(at: 1), in: html).map { String(html[$0]) }
         }
+    }
+
+    // MARK: Checksums
+
+    /// The digest (hex) the distribution publishes for the image at `url`.
+    func publishedDigest(for url: URL) async throws -> String {
+        let dir = url.deletingLastPathComponent()
+        let sumsURL: URL
+        switch checksums {
+        case .list(let name): sumsURL = dir.appendingPathComponent(name)
+        case .beside(let suffix): sumsURL = URL(string: url.absoluteString + suffix)!
+        case .fedoraRelease:
+            guard let name = try await Self.listing(dir, #"href="\.?/?(Fedora-Cloud-[^"/]+-CHECKSUM)""#).first else {
+                throw VMError("Couldn’t find \(name)’s published checksum for \(url.lastPathComponent).")
+            }
+            sumsURL = dir.appendingPathComponent(name)
+        }
+        let (data, response) = try await URLSession.shared.data(from: sumsURL)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let digest = Self.digest(in: String(decoding: data, as: UTF8.self), for: url.lastPathComponent) else {
+            throw VMError("Couldn’t find \(name)’s published checksum for \(url.lastPathComponent) (\(sumsURL.absoluteString)).")
+        }
+        return digest
+    }
+
+    /// Finds `file`'s digest in a checksum file: "HASH  file", "HASH *file",
+    /// "SHA256 (file) = HASH", or a lone hash. Comments and PGP armor are skipped.
+    static func digest(in text: String, for file: String) -> String? {
+        func isDigest<S: StringProtocol>(_ h: S) -> Bool {
+            (h.count == 64 || h.count == 128) && h.allSatisfy(\.isHexDigit)
+        }
+        var lone: [String] = []
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") || line.hasPrefix("-----") { continue }
+            if let open = line.firstIndex(of: "("), let close = line.range(of: ") = ") {
+                let name = line[line.index(after: open)..<close.lowerBound]
+                let hash = line[close.upperBound...].trimmingCharacters(in: .whitespaces)
+                if name == file, isDigest(hash) { return hash.lowercased() }
+                continue
+            }
+            let parts = line.split(maxSplits: 1, whereSeparator: \.isWhitespace)
+            if parts.count == 2, isDigest(parts[0]) {
+                var name = parts[1].trimmingCharacters(in: .whitespaces)
+                if name.hasPrefix("*") { name.removeFirst() }
+                if name.hasPrefix("./") { name.removeFirst(2) }
+                if name == file { return parts[0].lowercased() }
+            } else if parts.count == 1, isDigest(parts[0]) {
+                lone.append(parts[0].lowercased())
+            }
+        }
+        return lone.count == 1 ? lone[0] : nil
+    }
+
+    /// SHA-256 or SHA-512 (by the expected digest's length) of a file, in hex.
+    static func digest(of file: URL, like expected: String) throws -> String {
+        let h = try FileHandle(forReadingFrom: file)
+        defer { try? h.close() }
+        func run<H: HashFunction>(_ hasher: inout H) throws -> String {
+            while let chunk = try h.read(upToCount: 8 << 20), !chunk.isEmpty { hasher.update(data: chunk) }
+            return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        }
+        if expected.count == 128 { var s = SHA512(); return try run(&s) }
+        var s = SHA256(); return try run(&s)
     }
 
     /// An already-downloaded copy of this image, if any.
