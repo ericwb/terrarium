@@ -104,8 +104,13 @@ ARM64 ISOs instead of x86_64 ones.
   or *Disconnected*. *Bridged* needs Apple's restricted
   `com.apple.vm.networking` entitlement and appears only in builds signed with it.
 - **Machine menu / Dock menu:** Settings, Pause, Shut Down, Force Stop,
-  Eject Disc (⌘E) / Insert Disc… (Linux, live), Copy IP Address,
-  Recreate Container.
+  Paste as Keystrokes (⌥⌘V), Eject Disc (⌘E) / Insert Disc… (Linux, live),
+  Copy IP Address, Recreate Container.
+- **Clipboard:** Linux desktops share the clipboard both ways once the guest
+  runs `spice-vdagent` (Ubuntu Desktop and Fedora Workstation include it).
+  Text consoles, installers and macOS guests can't share it: **Paste as
+  Keystrokes** types the Mac's clipboard text into the machine instead, as a
+  US keyboard would (characters it lacks are left out).
 - **Guest shuts down:** the app instance quits, like closing an app.
 
 ## Bundle layout
