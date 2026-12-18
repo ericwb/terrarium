@@ -419,9 +419,46 @@ struct CloudInit {
         if let net = networkConfig() {
             try net.write(to: dir.appendingPathComponent("network-config"), atomically: true, encoding: .utf8)
         }
-        try? fm.removeItem(at: iso)
+        try Self.makeSeedImage(from: dir, at: iso)
+    }
+
+    private static func makeSeedImage(from dir: URL, at iso: URL) throws {
+        try? FileManager.default.removeItem(at: iso)
         try run("/usr/bin/hdiutil", ["makehybrid", "-quiet", "-iso", "-joliet", "-default-volume-name", "cidata",
                                      "-o", iso.path, dir.path])
+    }
+
+    /// Gives an existing seed a new instance ID and hostname, keeping the account,
+    /// keys and network settings. cloud-init then treats the machine as new on its
+    /// next boot (new SSH host keys, the new hostname). Used for Finder copies.
+    static func renewSeed(_ iso: URL, instanceID: String, hostname: String) throws {
+        let fm = FileManager.default
+        let work = fm.temporaryDirectory.appendingPathComponent("terrarium-seed-\(UUID().uuidString)")
+        let mount = work.appendingPathComponent("mnt"), dir = work.appendingPathComponent("seed")
+        try fm.createDirectory(at: mount, withIntermediateDirectories: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: work) }
+        try run("/usr/bin/hdiutil", ["attach", "-quiet", "-readonly", "-nobrowse", "-mountpoint", mount.path, iso.path])
+        do {
+            for name in try fm.contentsOfDirectory(atPath: mount.path) where !name.hasPrefix(".") {
+                try fm.copyItem(at: mount.appendingPathComponent(name), to: dir.appendingPathComponent(name))
+            }
+        } catch {
+            try? run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount.path])
+            throw error
+        }
+        try run("/usr/bin/hdiutil", ["detach", "-quiet", mount.path])
+        let userData = dir.appendingPathComponent("user-data")
+        var text = try String(contentsOf: userData, encoding: .utf8)
+        let quoted = "'" + hostname.replacingOccurrences(of: "'", with: "''") + "'"
+        text = text.replacingOccurrences(of: #"(?m)^hostname: .*$"#, with: "hostname: \(quoted)", options: .regularExpression)
+        try text.write(to: userData, atomically: true, encoding: .utf8)
+        try "instance-id: \(instanceID)\nlocal-hostname: \(hostname)\n"
+            .write(to: dir.appendingPathComponent("meta-data"), atomically: true, encoding: .utf8)
+        // Built beside the old seed, then swapped in, so a failure leaves it intact.
+        let fresh = iso.deletingLastPathComponent().appendingPathComponent(".seed-\(UUID().uuidString).iso")
+        try makeSeedImage(from: dir, at: fresh)
+        _ = try fm.replaceItemAt(iso, withItemAt: fresh)
     }
 }
 

@@ -12,7 +12,11 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
 
     private var vm: VZVirtualMachine?
     private var vmConfig: VZVirtualMachineConfiguration?
-    private let vmView = VZVirtualMachineView()
+    private let vmView = DropVMView()
+    /// Whether the running configuration shares the "dropped" folder. Machines
+    /// suspended by older builds resume without it (their hardware must match).
+    private var sharesDropped = false
+    private var resumingWithoutDropped = false
     private let progress = ProgressModel()
     private var stateObservation: NSKeyValueObservation?
     private var quitting = false
@@ -52,6 +56,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         if bundle.config.kind != .macOS { window.contentAspectRatio = size }
 
         vmView.capturesSystemKeys = true
+        vmView.onDrop = { [weak self] urls in self?.receiveDrop(urls) }
         // Live display resizing needs the Mac graphics device.
         vmView.automaticallyReconfiguresDisplay = bundle.config.kind == .macOS
         showProgress("Starting…")
@@ -128,7 +133,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         Task { await boot() }
     }
 
-    private struct SavedBoot: Codable { var installer: String? }
+    private struct SavedBoot: Codable { var installer: String?; var dropped: Bool? }
     private var savedBootURL: URL { bundle.file("state.json") }
 
     private func boot() async {
@@ -147,9 +152,12 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
                 var legacy = false
                 if let d = try? Data(contentsOf: savedBootURL), let saved = try? JSONDecoder().decode(SavedBoot.self, from: d) {
                     installer = saved.installer
+                    resumingWithoutDropped = saved.dropped != true
                 } else {
                     legacy = true   // suspended by a build without the USB controller
+                    resumingWithoutDropped = true
                 }
+                defer { resumingWithoutDropped = false }
                 progress.phase = "Resuming…"
                 // Saved machines never have a drive on the USB controller (the
                 // framework can't restore one): we unplug it before saving.
@@ -413,7 +421,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             try await vm.saveMachineStateTo(url: bundle.stateURL)
             Log.info("\(bundle.displayName): suspended (installer at boot: \(bootInstaller ?? "none"))")
             if !legacyLayout {
-                try JSONEncoder().encode(SavedBoot(installer: bootInstaller)).write(to: savedBootURL)
+                try JSONEncoder().encode(SavedBoot(installer: bootInstaller, dropped: sharesDropped)).write(to: savedBootURL)
             }
             try await vm.stop()
             return true
@@ -468,6 +476,10 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
                 items.append(NSMenuItem(title: "Insert Disc…") { [weak self] in self?.chooseInstaller() })
             }
         }
+        items.append(NSMenuItem(title: "Show Dropped Files", enabled: FileManager.default.fileExists(atPath: bundle.droppedURL.path)) { [weak self] in
+            guard let self else { return }
+            NSWorkspace.shared.activateFileViewerSelecting([self.bundle.droppedURL])
+        })
         if NetworkMode(bundle.config.network) == .shared {
             let ip = Networking.ipAddress(forMAC: bundle.config.macAddress)
             items.append(NSMenuItem(title: ip.map { "Copy IP Address (\($0))" } ?? "IP Address Not Assigned Yet",
@@ -477,6 +489,92 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             })
         }
         return items
+    }
+
+    // MARK: - Dropped files
+
+    private func sharedDirectories(_ folders: [String], dropped: Bool) -> [String: VZSharedDirectory] {
+        var dirs: [String: VZSharedDirectory] = [:]
+        for f in folders {
+            let url = URL(fileURLWithPath: f)
+            dirs[url.lastPathComponent] = VZSharedDirectory(url: url, readOnly: false)
+        }
+        if dropped {
+            try? FileManager.default.createDirectory(at: bundle.droppedURL, withIntermediateDirectories: true)
+            dirs["dropped"] = VZSharedDirectory(url: bundle.droppedURL, readOnly: false)
+        }
+        return dirs
+    }
+
+    /// Where the guest finds dropped files.
+    private var droppedGuestPath: String {
+        switch bundle.config.kind {
+        case .macOS: return "/Volumes/My Shared Files/dropped"
+        default: return bundle.config.cloudImage != nil ? "/mnt/terrarium/dropped" : "the “terrarium” share’s dropped folder"
+        }
+    }
+
+    /// Copies files dragged onto the window into the shared "dropped" folder.
+    func receiveDrop(_ urls: [URL]) {
+        guard let vm, vm.state == .running || vm.state == .paused else { return }
+        if !sharesDropped {
+            // Resumed from an older suspension: add the folder to the live share if there is one.
+            let tag = bundle.config.kind == .macOS ? VZVirtioFileSystemDeviceConfiguration.macOSGuestAutomountTag : "terrarium"
+            guard let device = vm.directorySharingDevices.compactMap({ $0 as? VZVirtioFileSystemDevice }).first(where: { $0.tag == tag })
+            else {
+                let alert = NSAlert()
+                alert.messageText = "Restart “\(bundle.displayName)” to drop files into it"
+                alert.informativeText = "It was suspended by an earlier version of Terrarium, before it had a folder for dropped files."
+                alert.beginSheetModal(for: window)
+                return
+            }
+            let folders = (bundle.config.sharedFolders ?? []).filter { FileManager.default.fileExists(atPath: $0) }
+            device.share = VZMultipleDirectoryShare(directories: sharedDirectories(folders, dropped: true))
+            sharesDropped = true
+        }
+        let dest = bundle.droppedURL
+        let name = bundle.displayName, guestPath = droppedGuestPath
+        window.subtitle = "Copying \(urls.count) item\(urls.count == 1 ? "" : "s")…"
+        Task { @MainActor [weak self] in
+            // Copy off the main thread; only paths cross over.
+            let (copied, failed) = await Task.detached(priority: .userInitiated) { () -> ([String], [String]) in
+                let fm = FileManager.default
+                try? fm.createDirectory(at: dest, withIntermediateDirectories: true)
+                var copied: [String] = [], failed: [String] = []
+                for url in urls {
+                    let target = VMSession.unusedURL(for: url.lastPathComponent, in: dest)
+                    do { try fm.copyItem(at: url, to: target); copied.append(target.lastPathComponent) }
+                    catch { failed.append("\(url.lastPathComponent): \(error.localizedDescription)") }
+                }
+                return (copied, failed)
+            }.value
+            guard let self else { return }
+            Log.info("\(name): dropped \(copied.joined(separator: ", "))")
+            let what = copied.count == 1 ? "“\(copied[0])”" : "\(copied.count) items"
+            self.window.subtitle = copied.isEmpty ? "" : "Copied \(what) to \(guestPath)"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                if self?.window.subtitle.hasPrefix("Copied") == true { self?.window.subtitle = "" }
+            }
+            if !failed.isEmpty {
+                let alert = NSAlert()
+                alert.messageText = "Some items couldn’t be copied"
+                alert.informativeText = failed.joined(separator: "\n")
+                alert.beginSheetModal(for: self.window) { _ in }
+            }
+        }
+    }
+
+    /// "name.ext", or "name 2.ext", "name 3.ext"… if taken.
+    nonisolated static func unusedURL(for name: String, in dir: URL) -> URL {
+        let fm = FileManager.default
+        var url = dir.appendingPathComponent(name)
+        let base = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+        var n = 2
+        while fm.fileExists(atPath: url.path) {
+            url = dir.appendingPathComponent(ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)")
+            n += 1
+        }
+        return url
     }
 
     // MARK: - Paste as Keystrokes
@@ -637,15 +735,11 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
 
         var shares: [VZDirectorySharingDeviceConfiguration] = []
         let folders = (c.sharedFolders ?? []).filter { FileManager.default.fileExists(atPath: $0) }
-        if !folders.isEmpty {
-            var dirs: [String: VZSharedDirectory] = [:]
-            for f in folders {
-                let url = URL(fileURLWithPath: f)
-                dirs[url.lastPathComponent] = VZSharedDirectory(url: url, readOnly: false)
-            }
+        sharesDropped = !resumingWithoutDropped
+        if !folders.isEmpty || sharesDropped {
             let tag = c.kind == .macOS ? VZVirtioFileSystemDeviceConfiguration.macOSGuestAutomountTag : "terrarium"
             let fs = VZVirtioFileSystemDeviceConfiguration(tag: tag)
-            fs.share = VZMultipleDirectoryShare(directories: dirs)
+            fs.share = VZMultipleDirectoryShare(directories: sharedDirectories(folders, dropped: sharesDropped))
             shares.append(fs)
         }
         #if arch(arm64)

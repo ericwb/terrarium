@@ -12,7 +12,9 @@ thumbnail of its screen, and its Finder icon keeps the last frame after it stops
 Select one and press Space for a Quick Look card: its last screen, what it runs,
 CPUs, memory, disk use, network and shared folders.
 Duplicate a machine in Finder to clone it: the copy gets its own identity and
-network address the first time it opens, so both can run at once.
+network address the first time it opens, so both can run at once. A ready-made
+Linux copy also gets its own hostname (from its file name) and new SSH host
+keys on its first boot. A copy of a suspended machine starts fresh.
 
 Every machine is a `Name.terra` package; what runs depends on its kind:
 
@@ -107,8 +109,13 @@ ARM64 ISOs instead of x86_64 ones.
   or *Disconnected*. *Bridged* needs Apple's restricted
   `com.apple.vm.networking` entitlement and appears only in builds signed with it.
 - **Machine menu / Dock menu:** Settings, Pause, Shut Down, Force Stop,
-  Paste as Keystrokes (⌥⌘V), Eject Disc (⌘E) / Insert Disc… (Linux, live),
+  Paste as Keystrokes (⌥⌘V), Show Dropped Files, Eject Disc (⌘E) / Insert Disc… (Linux, live),
   Copy IP Address, Recreate Container.
+- **Dropping files:** drag files or folders from Finder onto a VM's window to
+  copy them into its `dropped` shared folder: `/mnt/terrarium/dropped` on
+  ready-made Linux, `/Volumes/My Shared Files/dropped` on macOS guests (other
+  Linux guests: mount the `terrarium` virtiofs share). The folder lives inside
+  the machine's package.
 - **Clipboard:** Linux desktops share the clipboard both ways once the guest
   runs `spice-vdagent` (Ubuntu Desktop and Fedora Workstation include it).
   Text consoles, installers and macOS guests can't share it: **Paste as
