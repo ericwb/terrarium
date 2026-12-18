@@ -454,6 +454,12 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
                 Task { try? await vm.stop() }
             },
             .separator(),
+            NSMenuItem(title: typing == nil ? "Paste as Keystrokes" : "Stop Typing", key: "v", modifiers: [.command, .option],
+                       enabled: running && (typing != nil || (NSPasteboard.general.string(forType: .string) != nil && KeyTyper.isAvailable(for: vm)))) { [weak self] in
+                guard let self else { return }
+                if let t = self.typing { t.cancel(); self.typing = nil } else { self.pasteAsKeystrokes() }
+            },
+            .separator(),
         ]
         if bundle.config.kind == .linux {
             if bundle.config.installMedia != nil {
@@ -471,6 +477,39 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             })
         }
         return items
+    }
+
+    // MARK: - Paste as Keystrokes
+
+    private var typing: Task<Void, Never>?
+
+    /// Types the clipboard's text into the guest: for consoles, installers and
+    /// macOS guests, where the clipboard isn't shared.
+    private func pasteAsKeystrokes() {
+        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return }
+        let (strokes, skipped) = KeyTyper.strokes(for: text)
+        if skipped > 0 || strokes.count > 2000 {
+            let alert = NSAlert()
+            alert.messageText = "Type \(strokes.count) characters into “\(bundle.displayName)”?"
+            var info: [String] = []
+            if skipped > 0 {
+                info.append("\(skipped) character\(skipped == 1 ? "" : "s") can’t be typed on a US keyboard and will be left out.")
+            }
+            if strokes.count > 2000 {
+                let seconds = Int(Double(strokes.count) * 0.012) + 1
+                info.append("Typing takes about \(seconds) seconds. Choose Machine ▸ Stop Typing to stop early.")
+            }
+            alert.informativeText = info.joined(separator: " ")
+            alert.addButton(withTitle: "Type")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        guard !strokes.isEmpty else { return }
+        typing = Task { @MainActor [weak self] in
+            guard let view = self?.vmView else { return }
+            await KeyTyper.type(strokes, into: view) { Task.isCancelled }
+            self?.typing = nil
+        }
     }
 
     func snapshot() -> CGImage? {
