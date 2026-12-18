@@ -28,6 +28,7 @@ Needs macOS 14+ and Xcode. Containers also need
     scripts/build.sh install         # same, installed to ~/Applications
     ARCH=x86_64 scripts/build.sh     # Intel build → build/x86_64/Terrarium.app
     scripts/verify-app.sh build/x86_64/Terrarium.app x86_64   # check arch, signature, entitlement
+    swift test                       # unit tests (Tests/TerrariumTests)
 
 ### Apple silicon and Intel
 
