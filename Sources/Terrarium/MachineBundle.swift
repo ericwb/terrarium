@@ -94,6 +94,8 @@ final class MachineBundle {
     var diskURL: URL { file("disk.img") }
     var stateURL: URL { file("state.vzsave") }
     var previewURL: URL { file("preview.png") }
+    /// Files dragged onto the machine's window, shared with the guest as "dropped".
+    var droppedURL: URL { file("dropped") }
 
     /// Grows the sparse disk image to `diskGiB` if it was enlarged in Settings.
     /// Only call while the machine is stopped.
@@ -162,6 +164,17 @@ final class MachineBundle {
             copied = true
             config.id = UUID().uuidString
             config.macAddress = nil   // a fresh one is generated and saved on next start
+            // Resuming would bring back the original's running system, address and all.
+            try? FileManager.default.removeItem(at: stateURL)
+            try? FileManager.default.removeItem(at: file("state.json"))
+            // Ready-made Linux: a new instance ID makes cloud-init treat the copy as a
+            // new machine on its next boot: fresh SSH host keys, and its own hostname.
+            if exists("seed.iso") {
+                do {
+                    try CloudInit.renewSeed(file("seed.iso"), instanceID: config.id,
+                                            hostname: CloudInit.hostname(for: displayName))
+                } catch { Log.info("\(displayName): couldn't renew cloud-init seed: \(error)") }
+            }
             Log.info("\(displayName): copy of \(home), given a new identity")
         }
         if copied || config.home != here || config.homeFileID != fid {
