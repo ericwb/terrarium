@@ -14,5 +14,11 @@ let package = Package(
             path: "Sources/Terrarium",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        .testTarget(
+            name: "TerrariumTests",
+            dependencies: ["Terrarium"],
+            path: "Tests/TerrariumTests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
     ]
 )

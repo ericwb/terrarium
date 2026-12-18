@@ -44,6 +44,11 @@ jobs:
           key: spm-${{ matrix.arch }}-${{ hashFiles('Package.resolved') }}
           restore-keys: spm-${{ matrix.arch }}-
 
+      - name: Test
+        # Runs natively on the runner; the x86_64 job cross-compiles the app.
+        if: matrix.arch == 'arm64'
+        run: swift test
+
       - name: Build
         env:
           ARCH: ${{ matrix.arch }}

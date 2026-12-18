@@ -64,6 +64,11 @@ enum Networking {
     /// A NAT guest's address, from macOS's DHCP server leases.
     static func ipAddress(forMAC mac: String?) -> String? {
         guard let mac, let text = try? String(contentsOfFile: "/var/db/dhcpd_leases", encoding: .utf8) else { return nil }
+        return ipAddress(forMAC: mac, inLeases: text)
+    }
+
+    /// The newest lease for `mac` in the text of a dhcpd_leases file.
+    static func ipAddress(forMAC mac: String, inLeases text: String) -> String? {
         let want = normalize(mac)
         // Entries look like: { ip_address=192.168.64.5  hw_address=1,2:4f:...  lease=0x6b22... }.
         // A guest can hold several (firmware, initramfs, system): take the newest lease.
