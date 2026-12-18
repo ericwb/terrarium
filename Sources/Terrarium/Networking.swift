@@ -62,13 +62,21 @@ enum Networking {
     }
 
     /// A NAT guest's address, from macOS's DHCP server leases.
-    static func ipAddress(forMAC mac: String?) -> String? {
+    static func ipAddress(forMAC mac: String?) -> String? { lease(forMAC: mac)?.ip }
+
+    /// The newest lease for `mac`: its address and expiry (renewed each time the
+    /// guest asks, so a newer expiry means the guest is up and on the network).
+    static func lease(forMAC mac: String?) -> (ip: String, expiry: UInt64)? {
         guard let mac, let text = try? String(contentsOfFile: "/var/db/dhcpd_leases", encoding: .utf8) else { return nil }
-        return ipAddress(forMAC: mac, inLeases: text)
+        return lease(forMAC: mac, inLeases: text)
     }
 
     /// The newest lease for `mac` in the text of a dhcpd_leases file.
     static func ipAddress(forMAC mac: String, inLeases text: String) -> String? {
+        lease(forMAC: mac, inLeases: text)?.ip
+    }
+
+    static func lease(forMAC mac: String, inLeases text: String) -> (ip: String, expiry: UInt64)? {
         let want = normalize(mac)
         // Entries look like: { ip_address=192.168.64.5  hw_address=1,2:4f:...  lease=0x6b22... }.
         // A guest can hold several (firmware, initramfs, system): take the newest lease.
@@ -87,7 +95,7 @@ enum Networking {
             }
             if l == "}", matches, let ip, lease >= (best?.lease ?? 0) { best = (ip, lease) }
         }
-        return best?.ip
+        return best.map { ($0.ip, $0.lease) }
     }
 
     /// "02:0f:..." and "2:f:..." are the same address; the lease file drops leading zeros.

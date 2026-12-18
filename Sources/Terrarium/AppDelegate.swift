@@ -30,6 +30,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             showSettings(for: URL(fileURLWithPath: args[i + 1]))
         }
         UpdateChecker.checkAtLaunch()
+        // `terrarium stop/suspend <machine>`, addressed by machine id.
+        DistributedNotificationCenter.default().addObserver(forName: RemoteAction.notification, object: nil, queue: .main) { [weak self] n in
+            let object = n.object as? String
+            MainActor.assumeIsolated {
+                guard let (action, id) = RemoteAction.parse(object), let session = self?.session,
+                      session.bundle.config.id == id else { return }
+                session.perform(action)
+            }
+        }
         // Give a Finder open event a moment to arrive before offering "New Machine".
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             if !self.handledOpen && self.session == nil { self.showCreator() }
@@ -37,6 +46,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     @objc func checkForUpdates(_ sender: Any?) { UpdateChecker.checkNow() }
+
+    @objc func installCommandLineTool(_ sender: Any?) { TerrariumCLI.installTool() }
 
     @objc func toggleAutomaticUpdateChecks(_ sender: Any?) { UpdateChecker.automatic.toggle() }
 
@@ -243,6 +254,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         appMenu.addItem(withTitle: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates(_:)), keyEquivalent: "")
         appMenu.addItem(withTitle: "Check for Updates Automatically", action: #selector(toggleAutomaticUpdateChecks(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Install Command Line Tool…", action: #selector(installCommandLineTool(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Settings…", action: #selector(openMachineSettings(_:)), keyEquivalent: ",")
         appMenu.addItem(.separator())

@@ -140,6 +140,12 @@ final class ContainerSession: NSObject, MachineSession, LocalProcessTerminalView
         return false
     }
 
+    /// Containers have no power button or saved state: every action stops it.
+    func perform(_ action: RemoteAction) {
+        Log.info("\(bundle.displayName): \(action.rawValue) requested from the command line")
+        RemoteAction.quitApp()
+    }
+
     func prepareToQuit(_ done: @escaping () -> Void) {
         guard state == .running || state == .preparing, let cli else { done(); return }
         quitting = true

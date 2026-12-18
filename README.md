@@ -129,6 +129,27 @@ ARM64 ISOs instead of x86_64 ones.
   private the check can't see releases and stays silent.
 - **Guest shuts down:** the app instance quits, like closing an app.
 
+## Command line
+
+Terrarium ▸ **Install Command Line Tool…** links `/usr/local/bin/terrarium` to
+the app (it asks for an administrator password if that folder needs one).
+Or link it yourself:
+`ln -s /Applications/Terrarium.app/Contents/MacOS/Terrarium /usr/local/bin/terrarium`.
+
+```
+terrarium list [--json]             machines in ~/Machines (and elsewhere, via Spotlight)
+terrarium start <machine> [--wait]  start it; --wait prints its IP once it's on the network
+terrarium stop <machine> [--force]  shut down (power button); --force stops it at once
+terrarium suspend <machine>         save its memory and quit, like quitting the app
+terrarium ip <machine>              its address on the shared network
+```
+
+`<machine>` is a name from `terrarium list` (any case) or a path to a `.terra`
+file. Each machine still opens in its own window and Dock icon; `stop` and
+`suspend` act on that window's machine and wait for it to finish. Exit codes:
+0 done, 1 error, 2 timed out (for example a guest ignoring the power button),
+64 usage. For example, `ssh "$(whoami)@$(terrarium start Debian --wait)"`.
+
 ## Bundle layout
 
     config.json      cpus, memory, display, shared folders, image, ports…
