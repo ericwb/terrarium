@@ -41,6 +41,8 @@ struct MachineConfig: Codable {
     var installed: Bool?
     /// Ready-made Linux: the CloudImage catalog id this machine was made from.
     var cloudImage: String?
+    /// Ready-made GitHub Actions runner: where it was registered (https://github.com/owner[/repo]).
+    var githubRunner: String?
 
     // Containers
     var image: String?
