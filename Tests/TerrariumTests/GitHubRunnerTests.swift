@@ -48,11 +48,15 @@ import Testing
         var ci = CloudInit(family: .debian, user: "builder", password: "pw", hostname: "ci-1", instanceID: "i", sshKeys: [])
         ci.runner = setup()
         let y = ci.userData()
-        #expect(y.contains("packages: [git, curl, jq, unzip, build-essential, docker.io]"))
+        #expect(y.contains("packages: [git, curl, jq, unzip, build-essential]"))
+        #expect(!y.contains("docker"), "Docker crashes the guest kernel on first boot")
         #expect(y.contains("  - path: \(GitHubRunner.scriptPath)\n    permissions: '0700'\n    content: |\n      #!/bin/bash\n"))
         #expect(y.contains("  - [bash, \(GitHubRunner.scriptPath)]"))
+        #expect(y.contains("  - path: /etc/apt/apt.conf.d/90terrarium-lock-timeout\n    content: |\n      DPkg::Lock::Timeout \"600\";\n"),
+                "apt waits for the first-boot updates instead of failing")
+        #expect(y.components(separatedBy: "write_files:").count == 2, "one write_files key")
         // Every script line sits inside the YAML block (indented), so nothing leaks out as YAML.
-        let block = y.components(separatedBy: "    content: |\n")[1].components(separatedBy: "runcmd:")[0]
+        let block = y.components(separatedBy: "permissions: '0700'\n    content: |\n")[1].components(separatedBy: "runcmd:")[0]
         #expect(block.split(separator: "\n").allSatisfy { $0.hasPrefix("      ") })
     }
 
@@ -63,6 +67,7 @@ import Testing
         #expect(s.contains("echo '\(String(repeating: "c", count: 64))  runner.tar.gz' | sha256sum -c -"))
         #expect(s.contains("sudo -u \"$U\" ./config.sh --unattended --replace"))
         #expect(s.contains("if [ -f \"$D/.runner\" ]"), "a copy drops the original's registration")
+        #expect(s.contains("retry ./bin/installdependencies.sh"))
     }
 
     @Test func runcmdRunsEvenWithoutSharedFolders() {

@@ -147,9 +147,11 @@ enum GitHubRunner {
         set -euo pipefail
         exec >>\(logPath) 2>&1
         echo "== $(date -Is) setting up the GitHub Actions runner"
+        retry() { for i in 1 2 3 4 5; do "$@" && return 0; echo "failed (try $i): $*"; sleep 20; done; return 1; }
+        # The network can lag the first boot a little.
+        retry curl -fsS -o /dev/null https://github.com
         U=\(q(user))
         D="/home/$U/actions-runner"
-        usermod -aG docker "$U" || true
         if [ -f "$D/.runner" ]; then
           # A copy of another runner machine: don't run under the original's identity.
           echo "found an existing registration (this machine is a copy): removing it locally"
@@ -159,13 +161,13 @@ enum GitHubRunner {
         mkdir -p "$D"
         cd "$D"
         if [ ! -x ./config.sh ]; then
-          curl -fsSL --retry 5 -o runner.tar.gz \(q(s.tarball.absoluteString))
+          retry curl -fsSL -o runner.tar.gz \(q(s.tarball.absoluteString))
           echo \(q(s.sha256 + "  runner.tar.gz")) | sha256sum -c -
           tar xzf runner.tar.gz
           rm runner.tar.gz
         fi
         chown -R "$U:$U" "$D"
-        ./bin/installdependencies.sh
+        retry ./bin/installdependencies.sh
         sudo -u "$U" ./config.sh --unattended --replace --url \(q(s.url)) --token \(q(s.token)) \\
           --name \(q(s.name)) --labels \(q(s.labels.joined(separator: ",")))
         ./svc.sh install "$U"

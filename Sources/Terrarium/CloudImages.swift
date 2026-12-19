@@ -396,8 +396,14 @@ struct CloudInit {
         }
         if let runner {
             // Tools most workflows expect, then the runner itself (see GitHubRunner.script).
-            y += "package_update: true\npackages: [git, curl, jq, unzip, build-essential, docker.io]\n"
-            y += "write_files:\n  - path: \(GitHubRunner.scriptPath)\n    permissions: '0700'\n    content: |\n"
+            // No Docker: on Ubuntu 24.04 under Apple's virtualization, dockerd's first
+            // start during first boot crashes the guest kernel about half the time.
+            y += "package_update: true\npackages: [git, curl, jq, unzip, build-essential]\n"
+            // Ubuntu's own first-boot updates hold the dpkg lock for a while, and apt
+            // fails at once instead of waiting: make every apt wait for it.
+            y += "write_files:\n  - path: /etc/apt/apt.conf.d/90terrarium-lock-timeout\n    content: |\n"
+            y += "      DPkg::Lock::Timeout \"600\";\n"
+            y += "  - path: \(GitHubRunner.scriptPath)\n    permissions: '0700'\n    content: |\n"
             y += GitHubRunner.script(runner, user: user).split(separator: "\n", omittingEmptySubsequences: false)
                 .map { $0.isEmpty ? "\n" : "      \($0)\n" }.joined()
         }
