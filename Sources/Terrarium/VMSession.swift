@@ -648,9 +648,12 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         config.memorySize = max(VZVirtualMachineConfiguration.minimumAllowedMemorySize,
                                 min(c.memoryMiB * 1024 * 1024, VZVirtualMachineConfiguration.maximumAllowedMemorySize))
 
+        // Always .cached: with .automatic, Linux guests under load read back wrong
+        // data from the disk (utmapp/UTM#4840), which corrupts their file system
+        // and crashes programs and the kernel.
         var storage: [VZStorageDeviceConfiguration] = [
             VZVirtioBlockDeviceConfiguration(attachment: try VZDiskImageStorageDeviceAttachment(
-                url: bundle.diskURL, readOnly: false, cachingMode: .automatic, synchronizationMode: .fsync)),
+                url: bundle.diskURL, readOnly: false, cachingMode: .cached, synchronizationMode: .fsync)),
         ]
         if bundle.exists("seed.iso") {
             // Ready-made Linux: cloud-init's settings disc. Always attached, so
