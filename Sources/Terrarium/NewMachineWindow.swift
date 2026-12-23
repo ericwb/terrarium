@@ -372,12 +372,15 @@ struct NewMachineView: View {
         }
         switch model.kind {
         case .linux:
-            grid("Distribution") {
-                ForEach(CloudImage.available) { c in
+            // Full rows: ten cards on Apple silicon, eleven on Intel (which adds Arch).
+            grid("Distribution", columns: CloudImage.distributions.count < 10 ? 5 : 6) {
+                ForEach(CloudImage.distributions) { newest in
+                    let chosen = model.cloudImage.title == newest.title
+                    let c = chosen ? model.cloudImage : newest   // the card shows the version you picked
                     let brand = DistroBrand.matching(c.id)
                     ChoiceCard(art: brand.map { .logo($0.logo, $0.color) } ?? .symbol("terminal"),
                                title: c.title, detail: c.detail,
-                               selected: model.source == .ready && model.cloudImage == c) { model.choose(c) }
+                               selected: model.source == .ready && chosen) { model.choose(c) }
                         .help(c.name)
                 }
                 ChoiceCard(art: .disc, title: "Other", detail: "Install from disc",
@@ -407,11 +410,11 @@ struct NewMachineView: View {
         }
     }
 
-    private func grid<Content: View>(_ heading: String, @ViewBuilder _ cards: () -> Content) -> some View {
+    private func grid<Content: View>(_ heading: String, columns: Int = 6, @ViewBuilder _ cards: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(heading.uppercased()).font(.system(size: 11, weight: .semibold)).kerning(0.8)
                 .foregroundStyle(.secondary)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10, content: cards)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10, content: cards)
         }
     }
 
@@ -422,6 +425,11 @@ struct NewMachineView: View {
             TextField("Name", text: $model.name)
             switch model.kind {
             case .linux where model.source == .ready:
+                if model.cloudImage.versions.count > 1 {
+                    Picker("Version", selection: $model.cloudImage) {
+                        ForEach(model.cloudImage.versions) { Text($0.detail).tag($0) }
+                    }
+                }
                 TextField("User name", text: $model.user)
                 SecureField("Password", text: $model.password, prompt: Text("For login and sudo"))
                 SecureField("Confirm", text: $model.confirmPassword, prompt: Text("Type it again"))

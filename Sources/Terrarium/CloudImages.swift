@@ -116,6 +116,15 @@ struct CloudImage: Identifiable, Hashable {
     /// The catalog entries this Mac can run, in the order the wizard shows them.
     static var available: [CloudImage] { catalog.filter(\.isAvailable) }
 
+    /// One image per distribution (its newest version), for the wizard's cards.
+    static var distributions: [CloudImage] {
+        var seen: Set<String> = []
+        return available.filter { seen.insert($0.title).inserted }
+    }
+
+    /// Every version of this distribution, newest first (including this one).
+    var versions: [CloudImage] { Self.available.filter { $0.title == title } }
+
     /// The name on the wizard's card, above `detail`.
     var title: String { role == .githubRunner ? shortName : DistroBrand.matching(id)?.name ?? name }
 
