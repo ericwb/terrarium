@@ -6,6 +6,8 @@ enum CardArt {
     /// A logo in Resources/Logos, tinted with its brand color.
     case logo(String, NSColor)
     case symbol(String)
+    /// A shiny CD, for installing from a disc image.
+    case disc
 }
 
 /// A clickable card: a logo over a title and a detail line, outlined when chosen.
@@ -74,12 +76,55 @@ struct ChoiceCard: View {
                 symbol("shippingbox")
             }
         case .symbol(let name): symbol(name)
+        case .disc: DiscIcon()
         }
     }
 
     private func symbol(_ name: String) -> some View {
         Image(systemName: name).resizable().scaledToFit().fontWeight(.light)
             .foregroundStyle(.secondary).padding(2)
+    }
+}
+
+/// A compact disc: silver with a rainbow sheen, a clear hub and a hole.
+struct DiscIcon: View {
+    var body: some View {
+        GeometryReader { g in
+            let d = min(g.size.width, g.size.height)
+            ZStack {
+                ring(hole: 0.17 * d, of: d)
+                    .fill(AngularGradient(colors: Self.sheen + Self.sheen + [Self.sheen[0]], center: .center),
+                          style: FillStyle(eoFill: true))
+                ring(hole: 0.17 * d, of: 0.40 * d)
+                    .fill(Color(white: 0.93), style: FillStyle(eoFill: true))
+                Circle().strokeBorder(.black.opacity(0.35), lineWidth: max(0.5, d / 50))
+                Circle().stroke(.black.opacity(0.25), lineWidth: max(0.5, d / 70)).frame(width: 0.40 * d)
+                Circle().stroke(.black.opacity(0.4), lineWidth: max(0.5, d / 70)).frame(width: 0.17 * d)
+            }
+            .frame(width: d, height: d)
+            .position(x: g.size.width / 2, y: g.size.height / 2)
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Half a turn of the sheen; it repeats on the opposite side.
+    private static let sheen: [Color] = [
+        Color(white: 0.97), Color(white: 0.80),
+        Color(red: 0.62, green: 0.78, blue: 0.98), Color(red: 0.66, green: 0.93, blue: 0.80),
+        Color(red: 0.99, green: 0.93, blue: 0.62), Color(red: 0.98, green: 0.70, blue: 0.80),
+        Color(white: 0.78),
+    ]
+
+    private func ring(hole: CGFloat, of size: CGFloat) -> Ring { Ring(outer: size, hole: hole) }
+
+    /// A centered circle with a hole (fill with the even-odd rule).
+    private struct Ring: Shape {
+        let outer: CGFloat, hole: CGFloat
+        func path(in r: CGRect) -> Path {
+            var p = Path()
+            for d in [outer, hole] { p.addEllipse(in: CGRect(x: r.midX - d / 2, y: r.midY - d / 2, width: d, height: d)) }
+            return p
+        }
     }
 }
 

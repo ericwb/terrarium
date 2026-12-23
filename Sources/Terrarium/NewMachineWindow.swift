@@ -343,9 +343,14 @@ struct NewMachineView: View {
 
     private var installerHeader: some View {
         HStack(spacing: 12) {
-            Image(systemName: model.kind == .macOS ? "apple.logo" : "opticaldiscdrive")
-                .font(.system(size: 30, weight: .light))
-                .frame(width: 40)
+            Group {
+                if model.kind == .macOS {
+                    Image(systemName: "apple.logo").font(.system(size: 30, weight: .light))
+                } else {
+                    DiscIcon().frame(height: 40)
+                }
+            }
+            .frame(width: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Install \(model.kind == .macOS ? "macOS" : "Linux") in a new virtual machine")
                     .font(.headline)
@@ -375,7 +380,7 @@ struct NewMachineView: View {
                                selected: model.source == .ready && model.cloudImage == c) { model.choose(c) }
                         .help(c.name)
                 }
-                ChoiceCard(art: .symbol("opticaldisc"), title: "Other", detail: "Install from disc",
+                ChoiceCard(art: .disc, title: "Other", detail: "Install from disc",
                            selected: model.source == .disc) { model.source = .disc }
                     .help("Install any \(Host.guestArchitecture) Linux from an .iso")
             }
