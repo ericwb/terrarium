@@ -34,6 +34,17 @@ APP="$OUT/Terrarium.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Terrarium" "$APP/Contents/MacOS/Terrarium"
+# macOS picks the look of windows and controls by the SDK an app was built with.
+# Some SwiftPM versions record the minimum macOS there instead, which gets the
+# app the old look with mismatched colors: record the real one.
+EXE="$APP/Contents/MacOS/Terrarium"
+SDK="$(xcrun --sdk macosx --show-sdk-version)"
+MINOS="$(plutil -extract LSMinimumSystemVersion raw Resources/Info.plist)"
+if ! xcrun vtool -show-build "$EXE" | grep -q "sdk $SDK\$"; then
+  xcrun vtool -set-build-version macos "$MINOS" "$SDK" -replace -output "$EXE.new" "$EXE" 2>/dev/null
+  chmod +x "$EXE.new"
+  mv "$EXE.new" "$EXE"
+fi
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/*.icns "$APP/Contents/Resources/"
 [ -d Resources/Logos ] || swift scripts/make-logos.swift
