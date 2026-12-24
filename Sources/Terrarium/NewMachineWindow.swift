@@ -70,6 +70,7 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
                 var seed = CloudInit(family: m.cloudImage.family, user: m.user, password: m.password,
                                      hostname: hostname, instanceID: config.id)
                 seed.runner = runner
+                seed.desktopScript = m.effectiveDesktop?.script(for: m.cloudImage)
                 try seed.writeSeed(to: bundle.file("seed.iso"))
             }
             // Give the new file a placeholder icon until it has a screen to show.
@@ -97,6 +98,24 @@ final class NewMachineModel: ObservableObject {
     }
     @Published var source: LinuxSource = .ready { didSet { refreshName() } }
     @Published var cloudImage: CloudImage = CloudImage.catalog[0] { didSet { refreshName() } }
+    /// nil: shell only.
+    @Published var desktop: Desktop? {
+        didSet {
+            // A desktop wants more memory; go back if you didn't change it yourself.
+            if desktop != nil, oldValue == nil, memoryGiB < Desktop.memoryGiB {
+                let roomy = min(Desktop.memoryGiB, max(memoryGiB, Int(ProcessInfo.processInfo.physicalMemory >> 30) / 2))
+                raisedMemory = (from: memoryGiB, to: roomy)
+                memoryGiB = roomy
+            } else if desktop == nil, let raised = raisedMemory {
+                if memoryGiB == raised.to { memoryGiB = raised.from }
+                raisedMemory = nil
+            }
+        }
+    }
+    private var raisedMemory: (from: Int, to: Int)?
+    var desktops: [Desktop] { kind == .linux && source == .ready ? Desktop.available(for: cloudImage) : [] }
+    /// The chosen desktop, if this distribution offers it.
+    var effectiveDesktop: Desktop? { desktop.flatMap { desktops.contains($0) ? $0 : nil } }
     @Published var user = CloudInit.defaultUser()
     @Published var password = ""
     @Published var confirmPassword = ""
@@ -267,6 +286,7 @@ final class NewMachineModel: ObservableObject {
             c.diskGiB = UInt64(diskGiB)
             if kind == .linux && source == .ready {
                 c.cloudImage = cloudImage.id
+                c.desktop = effectiveDesktop?.rawValue
                 if isRunner { c.githubRunner = GitHubRunner.Target(runnerTarget)?.url }
             } else {
                 c.installMedia = installMedia?.path
@@ -362,7 +382,6 @@ struct NewMachineView: View {
     }
 
     @ViewBuilder private var choices: some View {
-        Text("What would you like to create?").font(.system(size: 22, weight: .bold))
         if Host.isAppleSilicon {   // macOS guests and containers need Apple silicon
             HStack(spacing: 10) {
                 kindCard(.linux, "Linux", "Ready-made or from a disc", "terminal")
@@ -386,6 +405,19 @@ struct NewMachineView: View {
                 ChoiceCard(art: .disc, title: "Other", detail: "Install from disc",
                            selected: model.source == .disc) { model.source = .disc }
                     .help("Install any \(Host.guestArchitecture) Linux from an .iso")
+            }
+            if !model.desktops.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    heading("Desktop")
+                    HStack(spacing: 10) {
+                        ChoiceCard(art: .symbol("terminal"), title: "Shell only", detail: "Text login, lightweight",
+                                   selected: model.effectiveDesktop == nil, layout: .wide) { model.desktop = nil }
+                        ForEach(model.desktops) { d in
+                            ChoiceCard(art: .logo(d.logo, NSColor(rgb: d.rgb)), title: d.name, detail: d.detail,
+                                       selected: model.effectiveDesktop == d, layout: .wide) { model.desktop = d }
+                        }
+                    }
+                }
             }
         case .macOS:
             EmptyView()
@@ -412,10 +444,13 @@ struct NewMachineView: View {
 
     private func grid<Content: View>(_ heading: String, columns: Int = 6, @ViewBuilder _ cards: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(heading.uppercased()).font(.system(size: 11, weight: .semibold)).kerning(0.8)
-                .foregroundStyle(.secondary)
+            self.heading(heading)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10, content: cards)
         }
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text.uppercased()).font(.system(size: 11, weight: .semibold)).kerning(0.8).foregroundStyle(.secondary)
     }
 
     // MARK: Its settings
@@ -473,7 +508,8 @@ struct NewMachineView: View {
                 let keys = CloudInit.hostSSHKeyNames()
                 let ssh = keys.isEmpty ? "" : " Adds your SSH key\(keys.count == 1 ? "" : "s")."
                 let dl = model.cloudImage.isCached ? "Already downloaded." : "Downloads ~\(model.cloudImage.downloadMB) MB once."
-                return dl + ssh
+                let desk = model.effectiveDesktop.map { " Installs \($0.name) on first start (up to 1 GB more)." } ?? ""
+                return dl + desk + ssh
             }
             return model.accountProblem ?? ""
         case .macOS: return model.installMedia == nil ? "Downloads the latest macOS (~15 GB) and installs it on first launch." : "Installs on first launch."
@@ -511,10 +547,7 @@ struct PopularImage: Identifiable {
     var ports: String? = nil
     var id: String { image }
 
-    var color: NSColor {
-        NSColor(srgbRed: CGFloat(rgb >> 16 & 0xFF) / 255, green: CGFloat(rgb >> 8 & 0xFF) / 255,
-                blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
-    }
+    var color: NSColor { NSColor(rgb: rgb) }
 
     static let all: [PopularImage] = [
         PopularImage(title: "Ubuntu", image: "ubuntu:latest", logo: "ubuntu", rgb: 0xE95420),

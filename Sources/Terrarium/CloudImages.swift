@@ -325,6 +325,8 @@ struct CloudInit {
     var mountShared = true
     /// Set for a ready-made GitHub Actions runner.
     var runner: GitHubRunner.Setup?
+    /// Set to install a desktop: the setup script (see Desktop.script).
+    var desktopScript: String?
 
     /// The public keys in ~/.ssh, so `ssh user@<ip>` works right away.
     static func hostSSHKeys() -> [String] {
@@ -400,19 +402,28 @@ struct CloudInit {
         default:
             break
         }
-        if let runner {
-            // Tools most workflows expect, then the runner itself (see GitHubRunner.script).
-            // No Docker: on Ubuntu 24.04 under Apple's virtualization, dockerd's first
-            // start during first boot crashes the guest kernel about half the time.
-            y += "package_update: true\npackages: [git, curl, jq, unzip, build-essential]\n"
-            // Ubuntu's own first-boot updates hold the dpkg lock for a while, and apt
-            // fails at once instead of waiting: make every apt wait for it.
-            y += "write_files:\n  - path: /etc/apt/apt.conf.d/90terrarium-lock-timeout\n    content: |\n"
-            y += "      DPkg::Lock::Timeout \"600\";\n"
-            y += "  - path: \(GitHubRunner.scriptPath)\n    permissions: '0700'\n    content: |\n"
-            y += GitHubRunner.script(runner, user: user).split(separator: "\n", omittingEmptySubsequences: false)
+        // Ubuntu's own first-boot updates hold the dpkg lock for a while, and apt
+        // fails at once instead of waiting: make every apt wait for it.
+        var files = ""
+        if family == .debian, runner != nil || desktopScript != nil {
+            files += "  - path: /etc/apt/apt.conf.d/90terrarium-lock-timeout\n    content: |\n"
+            files += "      DPkg::Lock::Timeout \"600\";\n"
+        }
+        func addScript(_ path: String, _ text: String, mode: String = "0700") {
+            files += "  - path: \(path)\n    permissions: '\(mode)'\n    content: |\n"
+            files += text.split(separator: "\n", omittingEmptySubsequences: false)
                 .map { $0.isEmpty ? "\n" : "      \($0)\n" }.joined()
         }
+        if let desktopScript {
+            addScript(Desktop.scriptPath, desktopScript)
+            addScript(Desktop.unitPath, Desktop.unit, mode: "0644")
+        }
+        if let runner {
+            // Tools most workflows expect, then the runner itself (see GitHubRunner.script).
+            y += "package_update: true\npackages: [git, curl, jq, unzip, build-essential, docker.io]\n"
+            addScript(GitHubRunner.scriptPath, GitHubRunner.script(runner, user: user))
+        }
+        if !files.isEmpty { y += "write_files:\n" + files }
         var cmds = ["[mkdir, -p, /mnt/terrarium]"]
         if mountShared {
             // Terrarium's shared folders (Settings ▸ Sharing). systemd mounts on first
@@ -427,7 +438,10 @@ struct CloudInit {
             }
         }
         if runner != nil { cmds.append("[bash, \(GitHubRunner.scriptPath)]") }
-        if mountShared || runner != nil {
+        if desktopScript != nil {
+            cmds += ["[systemctl, daemon-reload]", "[systemctl, enable, --now, --no-block, terrarium-desktop.service]"]
+        }
+        if mountShared || runner != nil || desktopScript != nil {
             y += "runcmd:\n" + cmds.map { "  - \($0)\n" }.joined()
         }
         return y

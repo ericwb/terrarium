@@ -81,13 +81,20 @@ ARM64 ISOs instead of x86_64 ones.
   grows the root partition to the disk size you chose, and mounts shared
   folders at `/mnt/terrarium` on first use. Then `ssh <user>@<ip>`
   (Machine ▸ Copy IP Address) works right away.
+- **Ready-made Linux with a desktop:** for Ubuntu, Debian and Fedora, pick
+  *GNOME* or *KDE Plasma* under **Desktop** (*Shell only* is the default). The
+  first start installs it from the distribution's own packages, with Firefox
+  and clipboard sharing, shows its progress, and restarts to a graphical
+  login. That's up to 1 GB more to download and can take 10 minutes or more.
+  Linux guests have no 3D acceleration, so the CPU draws the desktop; 8 GB of
+  memory is suggested. If setup is interrupted, it continues at the next start.
+  Setup log: `/var/log/terrarium-desktop.log`.
 - **GitHub Actions runner:** Linux ▸ *GitHub Runner*. Enter a repository (`owner/repo`) or organization
   and labels (default `terrarium`). Terrarium gets a registration token
   with your GitHub CLI sign-in (`gh auth login`; you need admin rights on
   the repo or org), or you can paste one from the repo's Settings ▸ Actions ▸
-  Runners ▸ New runner. On first boot the machine installs git and build
-  tools (not Docker, whose first start crashes the guest kernel on first boot
-  under Apple's virtualization about half the time), downloads GitHub's latest runner (checked against the SHA-256
+  Runners ▸ New runner. On first boot the machine installs git,
+  Docker and build tools, downloads GitHub's latest runner (checked against the SHA-256
   in its release notes), registers it under the machine's name, and runs it
   as a service; it shows up in Settings ▸ Actions ▸ Runners a few minutes
   later. Use it with `runs-on: [self-hosted, terrarium]`. The token works
