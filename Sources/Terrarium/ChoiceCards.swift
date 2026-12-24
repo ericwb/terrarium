@@ -14,13 +14,13 @@ enum CardArt {
     case shell(CloudImage)
 }
 
-/// A clickable card: a picture over a title and a detail line, outlined when chosen.
+/// A clickable card: a picture over a title and maybe a detail line, outlined when chosen.
 struct ChoiceCard: View {
     enum Layout { case stacked, wide, preview }
 
     let art: CardArt
     let title: String
-    let detail: String
+    var detail: String?
     let selected: Bool
     var layout: Layout = .stacked
     let choose: () -> Void
@@ -64,7 +64,7 @@ struct ChoiceCard: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .accessibilityLabel("\(title), \(detail)")
+        .accessibilityLabel(detail.map { "\(title), \($0)" } ?? title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -79,7 +79,7 @@ struct ChoiceCard: View {
     private func labels(_ alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 1) {
             Text(title).font(.system(size: 12, weight: .medium))
-            Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+            if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(.secondary) }
         }
         .lineLimit(1).minimumScaleFactor(0.8)
     }
