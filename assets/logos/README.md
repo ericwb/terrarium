@@ -31,7 +31,7 @@ See each project's guidelines before using them elsewhere:
 ## Desktop previews
 
 `Resources/Desktops/*.jpg` are screenshots of ready-made Terrarium machines
-(Ubuntu 26.04, Debian 13, Fedora), scaled to 660 pixels wide. The wallpapers,
-icons and logos in them belong to their projects (Ubuntu, Debian, Fedora, GNOME
-and KDE) and keep their own licenses. To replace one, keep its file name:
+(Ubuntu 26.04, Debian 13, Fedora, AlmaLinux 10, Rocky Linux 10, CentOS
+Stream 10), scaled to 660 pixels wide. The wallpapers, icons and logos in them
+belong to those projects, GNOME and KDE, and keep their own licenses. To replace one, keep its file name:
 `<distribution>-<gnome or kde>.jpg`.
