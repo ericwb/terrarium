@@ -387,9 +387,9 @@ struct NewMachineView: View {
     @ViewBuilder private var choices: some View {
         if Host.isAppleSilicon {   // macOS guests and containers need Apple silicon
             HStack(spacing: 10) {
-                kindCard(.linux, "Linux", "Ready-made or from a disc", "terminal")
-                kindCard(.macOS, "macOS", "A Mac inside your Mac", "apple.logo")
-                kindCard(.container, "Container", "Any Docker image", "shippingbox")
+                kindCard(.linux, "Linux", "terminal")
+                kindCard(.macOS, "macOS", "apple.logo")
+                kindCard(.container, "Container", "shippingbox")
             }
         }
         switch model.kind {
@@ -439,8 +439,8 @@ struct NewMachineView: View {
         }
     }
 
-    private func kindCard(_ kind: MachineKind, _ title: String, _ detail: String, _ symbol: String) -> some View {
-        ChoiceCard(art: .symbol(symbol), title: title, detail: detail, selected: model.kind == kind, layout: .wide) {
+    private func kindCard(_ kind: MachineKind, _ title: String, _ symbol: String) -> some View {
+        ChoiceCard(art: .symbol(symbol), title: title, selected: model.kind == kind, layout: .wide) {
             if model.kind != kind { model.kind = kind }
         }
     }
