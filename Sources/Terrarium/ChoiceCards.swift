@@ -49,7 +49,7 @@ struct ChoiceCard: View {
                 case .preview:
                     VStack(alignment: .leading, spacing: 6) {
                         Color.clear.frame(height: 124)
-                            .overlay(alignment: .bottom) { picture }
+                            .overlay(alignment: cropAnchor) { picture }
                             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         labels(.leading).padding(.horizontal, 2)
                     }
@@ -66,6 +66,12 @@ struct ChoiceCard: View {
         .onHover { hovering = $0 }
         .accessibilityLabel("\(title), \(detail)")
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// Screenshots are taller than the card: keep the edge with the desktop's bar.
+    private var cropAnchor: Alignment {
+        if case .desktop(.gnome, _) = art { return .top }
+        return .bottom
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
