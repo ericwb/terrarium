@@ -115,4 +115,15 @@ import Testing
             }
         }
     }
+
+    /// The Shell only card has room for 43 characters across.
+    @Test func shellPreviewFitsItsCard() throws {
+        for image in CloudImage.catalog where image.role == .plain {
+            let lines = ShellPreview.console(for: image).components(separatedBy: "\n")
+            #expect(lines.count == 11 && lines.allSatisfy { $0.count <= 43 }, "\(image.id)")
+        }
+        #expect(ShellPreview.console(for: try image("debian-13")).hasPrefix("Debian GNU/Linux 13 debian tty1\n"))
+        #expect(ShellPreview.console(for: try image("fedora")).hasPrefix("Fedora Linux fedora tty1\n"))
+        #expect(ShellPreview.console(for: try image("rocky-10")).hasSuffix("[user@rocky ~]$ "))
+    }
 }
