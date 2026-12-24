@@ -82,7 +82,7 @@ ARM64 ISOs instead of x86_64 ones.
   folders at `/mnt/terrarium` on first use. Then `ssh <user>@<ip>`
   (Machine ▸ Copy IP Address) works right away.
 - **Ready-made Linux with a desktop:** for Ubuntu, Debian, Fedora,
-  AlmaLinux, Rocky Linux and CentOS, pick *KDE Plasma* or *GNOME* under
+  AlmaLinux, Rocky Linux, CentOS and openSUSE, pick *KDE Plasma* or *GNOME* under
   **Desktop** (*Shell only* is the default). The first start installs it from
   the distribution's own packages (KDE Plasma on AlmaLinux, Rocky Linux and
   CentOS comes from EPEL, which it turns on), with Firefox and clipboard sharing, shows its progress, and restarts to a graphical

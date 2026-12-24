@@ -36,8 +36,8 @@ enum Desktop: String, CaseIterable, Identifiable {
     static func available(for image: CloudImage) -> [Desktop] {
         guard image.role == .plain else { return [] }
         switch image.family {
-        case .debian, .redhat: return allCases
-        case .suse, .alpine, .arch: return []
+        case .debian, .redhat, .suse: return allCases
+        case .alpine, .arch: return []
         }
     }
 
@@ -73,11 +73,29 @@ enum Desktop: String, CaseIterable, Identifiable {
         self == .kde && image.family == .redhat && image.id != "fedora"
     }
 
+    /// openSUSE's cloud image skips recommended packages, which would leave a
+    /// desktop without wallpaper or sound. Taking them all adds 1.5 GB (office,
+    /// games, firmware), so the ones that matter are named here and below.
+    private static let suseBasics = "wallpaper-branding-openSUSE pipewire pipewire-alsa pipewire-pulseaudio "
+        + "wireplumber alsa-ucm-conf MozillaFirefox"
+
     private func packages(_ image: CloudImage) -> String {
         switch (self, image.family) {
         case (.gnome, .redhat) where image.id != "fedora": // CentOS leaves out the only font with the colon GNOME's clock uses.
             return "@gnome-desktop firefox google-noto-sans-mono-vf-fonts"
         case (.gnome, .redhat): return "@base-graphical @gnome-desktop firefox"
+        case (.gnome, .suse):
+            return """
+            patterns-gnome-gnome_basic gdm nautilus gnome-console gnome-text-editor gnome-calculator gnome-software \
+            gnome-backgrounds gnome-keyring gvfs gvfs-fuse xdg-user-dirs-gtk xdg-desktop-portal-gnome \
+            gtk4-branding-openSUSE google-noto-sans-mono-fonts \(Self.suseBasics)
+            """
+        case (.kde, .suse):
+            return """
+            patterns-kde-kde_plasma sddm-qt6 konsole dolphin kate discover6 plasma6-nm plasma6-pa kscreen6 powerdevil6 \
+            kwalletmanager xdg-desktop-portal-kde6 breeze6-wallpapers sddm-qt6-branding-openSUSE \
+            plasma6-sddm-theme-openSUSE plasma6-branding-openSUSE plasma6-theme-openSUSE google-noto-sans-fonts \(Self.suseBasics)
+            """
         case (.kde, .redhat): return "@base-graphical @kde-desktop firefox"
         case (.gnome, _):
             return image.id.hasPrefix("ubuntu") ? "ubuntu-desktop-minimal" : "gnome-core"
@@ -102,6 +120,17 @@ enum Desktop: String, CaseIterable, Identifiable {
             install = """
             \(epel)say - "Downloading \(name)…"
             dnf -y install \(packages(image)) spice-vdagent | tee >(watch_dnf)
+            """
+        } else if image.family == .suse {
+            install = """
+            export ZYPP_LOCK_TIMEOUT=600   # wait for other package work to finish
+            zypper --non-interactive refresh
+            say - "Downloading \(name)…"
+            local code=0
+            zypper --non-interactive install --auto-agree-with-licenses \
+              \(packages(image)) spice-vdagent | tee >(watch_zypper) || code=$?
+            # 102 and 103 mean "installed, now restart", which comes next anyway.
+            case $code in 0|102|103) ;; *) return "$code" ;; esac
             """
         } else {
             install = """
@@ -170,6 +199,19 @@ enum Desktop: String, CaseIterable, Identifiable {
             [ "$now" = "$last" ] || { say "${now%% *}" "${now#* }"; last=$now; }
           done
         }
+        # zypper names each package it fetches, then counts installations: "(12/397) Installing: …".
+        watch_zypper() {
+          local line last="" now total=0 got=0
+          while IFS= read -r line; do
+            if [[ $line =~ ([0-9]+)\\ new\\ package ]]; then total=${BASH_REMATCH[1]}; continue; fi
+            if [[ $line == Preloading:* && $total -gt 0 && $got -lt $total ]]; then
+              got=$((got + 1)); now="$((got * 100 / total)) Downloading \(name)…"
+            elif [[ $line =~ ^\\(\\ *([0-9]+)/([0-9]+)\\)\\ Installing && ${BASH_REMATCH[2]} -gt 0 ]]; then
+              now="$((BASH_REMATCH[1] * 100 / BASH_REMATCH[2])) Installing \(name)…"
+            else continue; fi
+            [ "$now" = "$last" ] || { say "${now%% *}" "${now#* }"; last=$now; }
+          done
+        }
 
         install_desktop() {
         \(install)
@@ -193,10 +235,12 @@ enum Desktop: String, CaseIterable, Identifiable {
         done
         # KDE's own login screen, whichever theme the packages picked, without the
         # on-screen keyboard. And no KDE setup wizard: the account exists.
-        if [ -d /usr/share/sddm/themes/breeze ]; then
+        for theme in breeze-openSUSE breeze; do
+          [ -d "/usr/share/sddm/themes/$theme" ] || continue
           mkdir -p /etc/sddm.conf.d
-          printf '[Theme]\\nCurrent=breeze\\n[General]\\nInputMethod=\\n' >/etc/sddm.conf.d/10-terrarium.conf
-        fi
+          printf '[Theme]\\nCurrent=%s\\n[General]\\nInputMethod=\\n' "$theme" >/etc/sddm.conf.d/10-terrarium.conf
+          break
+        done
         touch /etc/plasma-setup-done
         # Ubuntu's desktop hands the network to NetworkManager; systemd-networkd's
         # "wait until online" would then hold up every start for two minutes.

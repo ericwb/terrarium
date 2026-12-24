@@ -389,16 +389,6 @@ struct CloudInit {
             // It also lacks the helper that prints SSH key fingerprints, which
             // would otherwise mark setup as failed.
             y += "packages: [sudo, tzdata]\nssh:\n  emit_keys_to_console: false\n"
-        case .suse:
-            // openSUSE's sudo asks for root's password by default; use the user's own.
-            y += """
-            write_files:
-              - path: /etc/sudoers.d/90-terrarium
-                permissions: '0440'
-                content: |
-                  Defaults:\(user) !targetpw, !rootpw, !runaspw
-
-            """
         default:
             break
         }
@@ -408,6 +398,11 @@ struct CloudInit {
         if family == .debian, runner != nil || desktopScript != nil {
             files += "  - path: /etc/apt/apt.conf.d/90terrarium-lock-timeout\n    content: |\n"
             files += "      DPkg::Lock::Timeout \"600\";\n"
+        }
+        if family == .suse {
+            // openSUSE's sudo asks for root's password by default; use the user's own.
+            files += "  - path: /etc/sudoers.d/90-terrarium\n    permissions: '0440'\n    content: |\n"
+            files += "      Defaults:\(user) !targetpw, !rootpw, !runaspw\n"
         }
         func addScript(_ path: String, _ text: String, mode: String = "0700") {
             files += "  - path: \(path)\n    permissions: '\(mode)'\n    content: |\n"
