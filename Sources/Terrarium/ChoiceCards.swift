@@ -8,11 +8,15 @@ enum CardArt {
     case symbol(String)
     /// A shiny CD, for installing from a disc image.
     case disc
+    /// A screenshot of the desktop as this distribution ships it.
+    case desktop(Desktop, on: CloudImage)
+    /// A drawn terminal greeting you to this distribution.
+    case shell(CloudImage)
 }
 
-/// A clickable card: a logo over a title and a detail line, outlined when chosen.
+/// A clickable card: a picture over a title and a detail line, outlined when chosen.
 struct ChoiceCard: View {
-    enum Layout { case stacked, wide }
+    enum Layout { case stacked, wide, preview }
 
     let art: CardArt
     let title: String
@@ -29,11 +33,11 @@ struct ChoiceCard: View {
             Group {
                 switch layout {
                 case .stacked:
-                    VStack(spacing: 6) {
-                        picture.frame(width: 34, height: 34).padding(.bottom, 2)
+                    VStack(spacing: 5) {
+                        picture.frame(width: 30, height: 30)
                         labels(.center)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 84)
+                    .frame(maxWidth: .infinity, minHeight: 66)
                 case .wide:
                     HStack(spacing: 12) {
                         picture.frame(width: 26, height: 26)
@@ -42,6 +46,14 @@ struct ChoiceCard: View {
                     }
                     .padding(.horizontal, 6)
                     .frame(maxWidth: .infinity, minHeight: 42)
+                case .preview:
+                    VStack(alignment: .leading, spacing: 6) {
+                        Color.clear.frame(height: 124)
+                            .overlay(alignment: cropAnchor) { picture }
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        labels(.leading).padding(.horizontal, 2)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
             }
             .padding(6)
@@ -56,6 +68,12 @@ struct ChoiceCard: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    /// Screenshots are taller than the card: keep the edge with the desktop's bar.
+    private var cropAnchor: Alignment {
+        if case .desktop(.gnome, _) = art { return .top }
+        return .bottom
+    }
+
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
 
     private func labels(_ alignment: HorizontalAlignment) -> some View {
@@ -68,21 +86,66 @@ struct ChoiceCard: View {
 
     @ViewBuilder private var picture: some View {
         switch art {
-        case .logo(let name, let color):
-            if let img = DistroBrand.logoImage(named: name) {
-                Image(nsImage: img).resizable().interpolation(.high).scaledToFit()
-                    .foregroundStyle(Color(nsColor: scheme == .dark ? color.readableOnDark : color))
-            } else {
-                symbol("shippingbox")
-            }
+        case .logo(let name, let color): logo(name, color)
         case .symbol(let name): symbol(name)
         case .disc: DiscIcon()
+        case .desktop(let desktop, let image):
+            if let shot = desktop.preview(on: image) {
+                Image(nsImage: shot).resizable().interpolation(.high).scaledToFill()
+            } else {
+                logo(desktop.logo, NSColor(rgb: desktop.rgb)).frame(height: 48)
+            }
+        case .shell(let image): ShellPreview(image: image)
+        }
+    }
+
+    @ViewBuilder private func logo(_ name: String, _ color: NSColor) -> some View {
+        if let img = DistroBrand.logoImage(named: name) {
+            Image(nsImage: img).resizable().interpolation(.high).scaledToFit()
+                .foregroundStyle(Color(nsColor: scheme == .dark ? color.readableOnDark : color))
+        } else {
+            symbol("shippingbox")
         }
     }
 
     private func symbol(_ name: String) -> some View {
         Image(systemName: name).resizable().scaledToFit().fontWeight(.light)
             .foregroundStyle(.secondary).padding(2)
+    }
+}
+
+/// A terminal window with a prompt, for machines without a desktop.
+struct ShellPreview: View {
+    let image: CloudImage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "terminal").font(.system(size: 8))
+                Text(image.title.lowercased()).font(.system(size: 9))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(.white.opacity(0.6))
+            .padding(.horizontal, 10).frame(height: 18)
+            .background(.white.opacity(0.08))
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Welcome to \(image.title)").fontWeight(.semibold).foregroundStyle(.white)
+                Text("Linux · \(Host.guestArchitecture)").foregroundStyle(.white.opacity(0.55))
+                HStack(spacing: 6) {
+                    Text("~").foregroundStyle(.cyan)
+                    Text("❯").foregroundStyle(.green)
+                    Rectangle().fill(.white.opacity(0.85)).frame(width: 5, height: 11)
+                }
+                .padding(.top, 5)
+            }
+            .font(.system(size: 10, design: .monospaced))
+            .lineLimit(1)
+            .padding(.horizontal, 12).padding(.top, 12)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(red: 0.07, green: 0.08, blue: 0.10))
+        .accessibilityHidden(true)
     }
 }
 

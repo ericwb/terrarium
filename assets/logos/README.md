@@ -27,3 +27,11 @@ See each project's guidelines before using them elsewhere:
 | Rocky Linux, CentOS, Alpine Linux, Linux Mint | the projects' websites |
 
 `scripts/make-logos.swift` renders them into `Resources/Logos/*.png`.
+
+## Desktop previews
+
+`Resources/Desktops/*.jpg` are screenshots of ready-made Terrarium machines
+(Ubuntu 26.04, Debian 13, Fedora), scaled to 660 pixels wide. The wallpapers,
+icons and logos in them belong to their projects (Ubuntu, Debian, Fedora, GNOME
+and KDE) and keep their own licenses. To replace one, keep its file name:
+`<distribution>-<gnome or kde>.jpg`.

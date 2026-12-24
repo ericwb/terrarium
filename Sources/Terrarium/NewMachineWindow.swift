@@ -414,11 +414,11 @@ struct NewMachineView: View {
                     heading("Desktop")
                     HStack(spacing: 10) {
                         ForEach(model.desktops) { d in
-                            ChoiceCard(art: .logo(d.logo, NSColor(rgb: d.rgb)), title: d.name, detail: d.detail,
-                                       selected: model.effectiveDesktop == d, layout: .wide) { model.desktop = d }
+                            ChoiceCard(art: .desktop(d, on: model.cloudImage), title: d.name, detail: d.detail,
+                                       selected: model.effectiveDesktop == d, layout: .preview) { model.desktop = d }
                         }
-                        ChoiceCard(art: .symbol("terminal"), title: "Shell only", detail: "Text login, lightweight",
-                                   selected: model.effectiveDesktop == nil, layout: .wide) { model.desktop = nil }
+                        ChoiceCard(art: .shell(model.cloudImage), title: "Shell only", detail: "Text login, lightweight",
+                                   selected: model.effectiveDesktop == nil, layout: .preview) { model.desktop = nil }
                     }
                 }
             }
