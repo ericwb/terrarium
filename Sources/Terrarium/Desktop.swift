@@ -2,7 +2,7 @@ import Foundation
 
 /// A desktop installed on a ready-made Linux machine's first boot.
 enum Desktop: String, CaseIterable, Identifiable {
-    case gnome, kde
+    case kde, gnome   // in the order the wizard shows them
 
     var id: String { rawValue }
     var name: String { self == .gnome ? "GNOME" : "KDE Plasma" }
