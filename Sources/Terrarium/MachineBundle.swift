@@ -43,6 +43,11 @@ struct MachineConfig: Codable {
     var cloudImage: String?
     /// Ready-made GitHub Actions runner: where it was registered (https://github.com/owner[/repo]).
     var githubRunner: String?
+    /// Ready-made Linux with a desktop: which one (Desktop's raw value). Its setup
+    /// reports progress on an extra console port, present for the machine's life.
+    var desktop: String?
+    /// Set once the first boot has finished installing the desktop.
+    var desktopSetUp: Bool?
 
     // Containers
     var image: String?

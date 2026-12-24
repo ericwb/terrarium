@@ -23,7 +23,7 @@ import Testing
     @Test func intelOnlyImagesAreHiddenOnAppleSilicon() throws {
         let arch = try #require(CloudImage.named("arch"))
         #expect(arch.isAvailable == !Host.isAppleSilicon)
-        #expect(CloudImage.sections.flatMap(\.1).contains(arch) == !Host.isAppleSilicon)
+        #expect(CloudImage.available.contains(arch) == !Host.isAppleSilicon)
         #expect(CloudImage.named("debian-13")?.isAvailable == true)
     }
 
@@ -40,8 +40,21 @@ import Testing
         }
     }
 
-    @Test func sectionsCoverTheCatalog() {
-        #expect(CloudImage.sections.flatMap(\.1).count == CloudImage.catalog.filter(\.isAvailable).count)
+    @Test func ubuntuIsOneCardWithTwoVersions() throws {
+        let cards = CloudImage.distributions.map(\.title)
+        #expect(Set(cards).count == cards.count)
+        #expect(CloudImage.distributions.first?.id == "ubuntu-26.04")
+        let old = try #require(CloudImage.named("ubuntu-24.04"))
+        #expect(old.versions.map(\.id) == ["ubuntu-26.04", "ubuntu-24.04"])
+        // The runner is Ubuntu underneath, but its own card.
+        #expect(CloudImage.named("github-runner-ubuntu-24.04")?.versions.count == 1)
+    }
+
+    @Test func cardsAreTellableApart() {
+        let labels = CloudImage.catalog.map { "\($0.title) \($0.detail)" }
+        #expect(Set(labels).count == labels.count)
+        #expect(CloudImage.named("ubuntu-24.04")?.title == "Ubuntu")
+        #expect(CloudImage.named("github-runner-ubuntu-24.04")?.title == "GitHub Runner")
     }
 }
 

@@ -13,7 +13,7 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
     init(onCreated: @escaping (URL) -> Void, onCancel: @escaping () -> Void) {
         self.onCreated = onCreated
         self.onCancel = onCancel
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 420),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 560),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "New Machine"
         window.isReleasedWhenClosed = false
@@ -70,6 +70,7 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
                 var seed = CloudInit(family: m.cloudImage.family, user: m.user, password: m.password,
                                      hostname: hostname, instanceID: config.id)
                 seed.runner = runner
+                seed.desktopScript = m.effectiveDesktop?.script(for: m.cloudImage)
                 try seed.writeSeed(to: bundle.file("seed.iso"))
             }
             // Give the new file a placeholder icon until it has a screen to show.
@@ -97,6 +98,24 @@ final class NewMachineModel: ObservableObject {
     }
     @Published var source: LinuxSource = .ready { didSet { refreshName() } }
     @Published var cloudImage: CloudImage = CloudImage.catalog[0] { didSet { refreshName() } }
+    /// nil: shell only.
+    @Published var desktop: Desktop? {
+        didSet {
+            // A desktop wants more memory; go back if you didn't change it yourself.
+            if desktop != nil, oldValue == nil, memoryGiB < Desktop.memoryGiB {
+                let roomy = min(Desktop.memoryGiB, max(memoryGiB, Int(ProcessInfo.processInfo.physicalMemory >> 30) / 2))
+                raisedMemory = (from: memoryGiB, to: roomy)
+                memoryGiB = roomy
+            } else if desktop == nil, let raised = raisedMemory {
+                if memoryGiB == raised.to { memoryGiB = raised.from }
+                raisedMemory = nil
+            }
+        }
+    }
+    private var raisedMemory: (from: Int, to: Int)?
+    var desktops: [Desktop] { kind == .linux && source == .ready ? Desktop.available(for: cloudImage) : [] }
+    /// The chosen desktop, if this distribution offers it.
+    var effectiveDesktop: Desktop? { desktop.flatMap { desktops.contains($0) ? $0 : nil } }
     @Published var user = CloudInit.defaultUser()
     @Published var password = ""
     @Published var confirmPassword = ""
@@ -161,10 +180,22 @@ final class NewMachineModel: ObservableObject {
 
     init() { refreshName() }
 
-    /// Fills in a popular image, and its usual port mapping if none is set yet.
+    /// Fills in a popular image and its usual port mapping.
     func choose(_ p: PopularImage) {
         image = p.image
-        if let ports = p.ports, self.ports.trimmingCharacters(in: .whitespaces).isEmpty { self.ports = ports }
+        // Replace the last image's suggested ports, but never ones you typed.
+        let current = ports.trimmingCharacters(in: .whitespaces)
+        if current.isEmpty || current == suggestedPorts {
+            ports = p.ports ?? ""
+            suggestedPorts = ports
+        }
+    }
+    private var suggestedPorts = ""
+
+    /// The card for a ready-made image.
+    func choose(_ c: CloudImage) {
+        cloudImage = c
+        source = .ready
     }
 
     /// The name the wizard last filled in. While the field still shows it, the
@@ -255,6 +286,7 @@ final class NewMachineModel: ObservableObject {
             c.diskGiB = UInt64(diskGiB)
             if kind == .linux && source == .ready {
                 c.cloudImage = cloudImage.id
+                c.desktop = effectiveDesktop?.rawValue
                 if isRunner { c.githubRunner = GitHubRunner.Target(runnerTarget)?.url }
             } else {
                 c.installMedia = installMedia?.path
@@ -277,111 +309,36 @@ struct NewMachineView: View {
     let create: () -> Void
     let cancel: () -> Void
 
+    @FocusState private var imageFocused: Bool
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if model.fromInstaller {
-                HStack(spacing: 12) {
-                    Image(systemName: model.kind == .macOS ? "apple.logo" : "opticaldiscdrive")
-                        .font(.system(size: 30, weight: .light))
-                        .frame(width: 40)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Install \(model.kind == .macOS ? "macOS" : "Linux") in a new virtual machine")
-                            .font(.headline)
-                        Text(model.installMedia?.lastPathComponent ?? "")
-                            .font(.callout).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle)
-                    }
-                }
-                .padding([.horizontal, .top], 20)
-            } else {
-            Picker("", selection: $model.kind) {
-                Label("Linux", systemImage: "terminal").tag(MachineKind.linux)
-                if Host.isAppleSilicon {   // macOS guests and containers need Apple silicon
-                    Label("macOS", systemImage: "apple.logo").tag(MachineKind.macOS)
-                    Label("Container", systemImage: "shippingbox").tag(MachineKind.container)
-                }
+            VStack(alignment: .leading, spacing: 18) {
+                if model.fromInstaller { installerHeader } else { choices }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
             .padding([.horizontal, .top], 20)
-            }
 
-            Form {
-                switch model.kind {
-                case .linux:
-                    Section {
-                        TextField("Name", text: $model.name)
-                        if !model.fromInstaller {
-                            Picker("Start from", selection: $model.source) {
-                                Text("Ready-made image").tag(NewMachineModel.LinuxSource.ready)
-                                Text("Install from disc").tag(NewMachineModel.LinuxSource.disc)
-                            }
-                        }
-                        if model.source == .ready {
-                            Picker("Distribution", selection: $model.cloudImage) {
-                                ForEach(CloudImage.sections, id: \.0) { section, images in
-                                    Section(section) {
-                                        ForEach(images) { Text($0.name).tag($0) }
-                                    }
-                                }
-                            }
-                        } else {
-                            if let warning = model.architectureWarning {
-                                Label(warning, systemImage: "exclamationmark.triangle.fill")
-                                    .foregroundStyle(.orange).font(.callout)
-                            }
-                            fileRow(label: "Disc image", placeholder: "Choose an \(Host.guestArchitecture) install .iso…", types: [UTType(filenameExtension: "iso") ?? .diskImage, .diskImage])
-                        }
-                    }
-                    if model.source == .ready {
-                        Section("Account") {
-                            TextField("User name", text: $model.user)
-                            SecureField("Password", text: $model.password, prompt: Text("For login and sudo"))
-                            SecureField("Confirm", text: $model.confirmPassword, prompt: Text("Type it again"))
-                        }
-                        if model.isRunner {
-                            Section("GitHub") {
-                                TextField("Register with", text: $model.runnerTarget, prompt: Text("owner/repo or organization"))
-                                TextField("Labels", text: $model.runnerLabels, prompt: Text("terrarium"))
-                                SecureField("Token", text: $model.runnerToken, prompt: Text("Optional: gets one with gh"))
-                            }
-                        }
-                    }
-                    Section("Resources") {
-                        resources(disk: true)
-                        Toggle("Share my home folder", isOn: $model.shareHome)
-                    }
-                case .macOS:
-                    TextField("Name", text: $model.name)
-                    fileRow(label: "Restore image", placeholder: "Latest macOS (downloads ~15 GB)", types: [UTType(filenameExtension: "ipsw") ?? .data])
-                    resources(disk: true)
-                    Toggle("Share my home folder", isOn: $model.shareHome)
-                case .container:
-                    TextField("Name", text: $model.name)
-                    LabeledContent("Image") {
-                        HStack {
-                            TextField("Image", text: $model.image, prompt: Text("ubuntu:latest")).labelsHidden()
-                            Menu("Popular") {
-                                ForEach(PopularImage.groups, id: \.0) { group, images in
-                                    Section(group) {
-                                        ForEach(images) { p in
-                                            Button("\(p.title)  —  \(p.image)") { model.choose(p) }
-                                        }
-                                    }
-                                }
-                            }
-                            .menuStyle(.borderlessButton).fixedSize()
-                        }
-                    }
-                    TextField("Command", text: $model.command, prompt: Text("Image default"))
-                    TextField("Ports", text: $model.ports, prompt: Text("8080:80, 5432:5432"))
-                    resources(disk: false)
-                    Toggle("Mount my home folder at /host", isOn: $model.shareHome)
-                }
+            // Grouped forms bring their own 20-point margins.
+            HStack(alignment: .top, spacing: -20) {
+                form { machine }
+                form { resources }
             }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .fixedSize(horizontal: false, vertical: true)
+            if model.isRunner {
+                HStack(alignment: .top, spacing: -20) {
+                    form {
+                        Section("GitHub") {
+                            TextField("Register with", text: $model.runnerTarget, prompt: Text("owner/repo or organization"))
+                            TextField("Labels", text: $model.runnerLabels, prompt: Text("terrarium"))
+                        }
+                    }
+                    form {
+                        Section("Registration Token") {
+                            SecureField("Token", text: $model.runnerToken, prompt: Text("Optional: gets one with gh"))
+                        }
+                    }
+                }
+                .padding(.top, -20)
+            }
 
             HStack {
                 Text(hint).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -391,7 +348,155 @@ struct NewMachineView: View {
             }
             .padding([.horizontal, .bottom], 20)
         }
-        .frame(width: 460)
+        .frame(width: 760)
+    }
+
+    private func form<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        Form(content: content)
+            .formStyle(.grouped)
+            .scrollDisabled(true)
+            .scrollContentBackground(.hidden)   // sit on the window, like the cards
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: What to create
+
+    private var installerHeader: some View {
+        HStack(spacing: 12) {
+            Group {
+                if model.kind == .macOS {
+                    Image(systemName: "apple.logo").font(.system(size: 30, weight: .light))
+                } else {
+                    DiscIcon().frame(height: 40)
+                }
+            }
+            .frame(width: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Install \(model.kind == .macOS ? "macOS" : "Linux") in a new virtual machine")
+                    .font(.headline)
+                Text(model.installMedia?.lastPathComponent ?? "")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+        }
+    }
+
+    @ViewBuilder private var choices: some View {
+        Text("What would you like to create?").font(.system(size: 22, weight: .bold))
+        if Host.isAppleSilicon {   // macOS guests and containers need Apple silicon
+            HStack(spacing: 10) {
+                kindCard(.linux, "Linux", "Ready-made or from a disc", "terminal")
+                kindCard(.macOS, "macOS", "A Mac inside your Mac", "apple.logo")
+                kindCard(.container, "Container", "Any Docker image", "shippingbox")
+            }
+        }
+        switch model.kind {
+        case .linux:
+            // Full rows: ten cards on Apple silicon, eleven on Intel (which adds Arch).
+            grid("Distribution", columns: CloudImage.distributions.count < 10 ? 5 : 6) {
+                ForEach(CloudImage.distributions) { newest in
+                    let chosen = model.cloudImage.title == newest.title
+                    let c = chosen ? model.cloudImage : newest   // the card shows the version you picked
+                    let brand = DistroBrand.matching(c.id)
+                    ChoiceCard(art: brand.map { .logo($0.logo, $0.color) } ?? .symbol("terminal"),
+                               title: c.title, detail: c.detail,
+                               selected: model.source == .ready && chosen) { model.choose(c) }
+                        .help(c.name)
+                }
+                ChoiceCard(art: .disc, title: "Other", detail: "Install from disc",
+                           selected: model.source == .disc) { model.source = .disc }
+                    .help("Install any \(Host.guestArchitecture) Linux from an .iso")
+            }
+            if !model.desktops.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    heading("Desktop")
+                    HStack(spacing: 10) {
+                        ChoiceCard(art: .symbol("terminal"), title: "Shell only", detail: "Text login, lightweight",
+                                   selected: model.effectiveDesktop == nil, layout: .wide) { model.desktop = nil }
+                        ForEach(model.desktops) { d in
+                            ChoiceCard(art: .logo(d.logo, NSColor(rgb: d.rgb)), title: d.name, detail: d.detail,
+                                       selected: model.effectiveDesktop == d, layout: .wide) { model.desktop = d }
+                        }
+                    }
+                }
+            }
+        case .macOS:
+            EmptyView()
+        case .container:
+            grid("Image") {
+                ForEach(PopularImage.all) { p in
+                    ChoiceCard(art: .logo(p.logo, p.color), title: p.title, detail: p.image,
+                               selected: model.image == p.image) { model.choose(p) }
+                }
+                ChoiceCard(art: .symbol("shippingbox"), title: "Other", detail: "Type its name",
+                           selected: !PopularImage.all.contains { $0.image == model.image }) {
+                    if PopularImage.all.contains(where: { $0.image == model.image }) { model.image = "" }
+                    imageFocused = true
+                }
+            }
+        }
+    }
+
+    private func kindCard(_ kind: MachineKind, _ title: String, _ detail: String, _ symbol: String) -> some View {
+        ChoiceCard(art: .symbol(symbol), title: title, detail: detail, selected: model.kind == kind, layout: .wide) {
+            if model.kind != kind { model.kind = kind }
+        }
+    }
+
+    private func grid<Content: View>(_ heading: String, columns: Int = 6, @ViewBuilder _ cards: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            self.heading(heading)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10, content: cards)
+        }
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text.uppercased()).font(.system(size: 11, weight: .semibold)).kerning(0.8).foregroundStyle(.secondary)
+    }
+
+    // MARK: Its settings
+
+    private var machine: some View {
+        Section("Machine") {
+            TextField("Name", text: $model.name)
+            switch model.kind {
+            case .linux where model.source == .ready:
+                if model.cloudImage.versions.count > 1 {
+                    Picker("Version", selection: $model.cloudImage) {
+                        ForEach(model.cloudImage.versions) { Text($0.detail).tag($0) }
+                    }
+                }
+                TextField("User name", text: $model.user)
+                SecureField("Password", text: $model.password, prompt: Text("For login and sudo"))
+                SecureField("Confirm", text: $model.confirmPassword, prompt: Text("Type it again"))
+            case .linux:
+                fileRow(label: "Disc image", placeholder: "\(Host.guestArchitecture) .iso", types: [UTType(filenameExtension: "iso") ?? .diskImage, .diskImage])
+                if let warning = model.architectureWarning {
+                    Label(warning, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange).font(.callout)
+                }
+            case .macOS:
+                fileRow(label: "Restore image", placeholder: "Latest macOS", types: [UTType(filenameExtension: "ipsw") ?? .data])
+            case .container:
+                TextField("Image", text: $model.image, prompt: Text("ubuntu:latest")).focused($imageFocused)
+                TextField("Command", text: $model.command, prompt: Text("Image default"))
+                TextField("Ports", text: $model.ports, prompt: Text("8080:80, 5432:5432"))
+            }
+        }
+    }
+
+    private var resources: some View {
+        Section("Resources") {
+            Stepper("CPUs: \(model.cpus)", value: $model.cpus, in: 1...ProcessInfo.processInfo.activeProcessorCount)
+            Stepper("Memory: \(model.memoryGiB) GB", value: $model.memoryGiB,
+                    in: 1...max(2, Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824) - 2))
+            if model.kind == .container {
+                Toggle("Mount my home folder at /host", isOn: $model.shareHome)
+            } else {
+                Stepper("Disk: \(model.diskGiB) GB", value: $model.diskGiB, in: 8...2048, step: 8)
+                Toggle("Share my home folder", isOn: $model.shareHome)
+            }
+        }
     }
 
     private var hint: String {
@@ -404,20 +509,12 @@ struct NewMachineView: View {
                 let keys = CloudInit.hostSSHKeyNames()
                 let ssh = keys.isEmpty ? "" : " Adds your SSH key\(keys.count == 1 ? "" : "s")."
                 let dl = model.cloudImage.isCached ? "Already downloaded." : "Downloads ~\(model.cloudImage.downloadMB) MB once."
-                return dl + ssh
+                let desk = model.effectiveDesktop.map { " Installs \($0.name) on first start (up to 1 GB more)." } ?? ""
+                return dl + desk + ssh
             }
             return model.accountProblem ?? ""
-        case .macOS: return "Installs on first launch."
+        case .macOS: return model.installMedia == nil ? "Downloads the latest macOS (~15 GB) and installs it on first launch." : "Installs on first launch."
         case .container: return "Any image from Docker Hub or another registry; pulled on first launch."
-        }
-    }
-
-    @ViewBuilder private func resources(disk: Bool) -> some View {
-        Stepper("CPUs: \(model.cpus)", value: $model.cpus, in: 1...ProcessInfo.processInfo.activeProcessorCount)
-        Stepper("Memory: \(model.memoryGiB) GB", value: $model.memoryGiB,
-                in: 1...max(2, Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824) - 2))
-        if disk {
-            Stepper("Disk: \(model.diskGiB) GB", value: $model.diskGiB, in: 8...2048, step: 8)
         }
     }
 
@@ -441,31 +538,29 @@ struct NewMachineView: View {
     }
 }
 
-/// Well-known images for the wizard's Popular menu. All are published for both
+/// Well-known images for the wizard's container cards. All are published for both
 /// arm64 and x86_64 and start without extra configuration.
 struct PopularImage: Identifiable {
     let title: String
     let image: String
+    let logo: String       // file name in Resources/Logos, without .png
+    let rgb: UInt32        // the brand's color
     var ports: String? = nil
     var id: String { image }
 
-    static let groups: [(String, [PopularImage])] = [
-        ("Systems", [
-            PopularImage(title: "Ubuntu", image: "ubuntu:latest"),
-            PopularImage(title: "Debian", image: "debian:latest"),
-            PopularImage(title: "Alpine", image: "alpine:latest"),
-            PopularImage(title: "Fedora", image: "fedora:latest"),
-        ]),
-        ("Languages", [
-            PopularImage(title: "Python", image: "python:3"),
-            PopularImage(title: "Node.js", image: "node:lts"),
-            PopularImage(title: "Go", image: "golang:latest"),
-            PopularImage(title: "Rust", image: "rust:latest"),
-            PopularImage(title: "Ruby", image: "ruby:latest"),
-        ]),
-        ("Servers", [
-            PopularImage(title: "nginx web server", image: "nginx:latest", ports: "8080:80"),
-            PopularImage(title: "Caddy web server", image: "caddy:latest", ports: "8080:80"),
-        ]),
+    var color: NSColor { NSColor(rgb: rgb) }
+
+    static let all: [PopularImage] = [
+        PopularImage(title: "Ubuntu", image: "ubuntu:latest", logo: "ubuntu", rgb: 0xE95420),
+        PopularImage(title: "Debian", image: "debian:latest", logo: "debian", rgb: 0xA81D33),
+        PopularImage(title: "Alpine", image: "alpine:latest", logo: "alpinelinux", rgb: 0x0D597F),
+        PopularImage(title: "Fedora", image: "fedora:latest", logo: "fedora", rgb: 0x51A2DA),
+        PopularImage(title: "Python", image: "python:3", logo: "python", rgb: 0x3776AB),
+        PopularImage(title: "Node.js", image: "node:lts", logo: "nodedotjs", rgb: 0x5FA04E),
+        PopularImage(title: "Go", image: "golang:latest", logo: "go", rgb: 0x00ADD8),
+        PopularImage(title: "Rust", image: "rust:latest", logo: "rust", rgb: 0x000000),
+        PopularImage(title: "Ruby", image: "ruby:latest", logo: "ruby", rgb: 0xCC342D),
+        PopularImage(title: "nginx", image: "nginx:latest", logo: "nginx", rgb: 0x009639, ports: "8080:80"),
+        PopularImage(title: "Caddy", image: "caddy:latest", logo: "caddy", rgb: 0x1F88C0, ports: "8080:80"),
     ]
 }

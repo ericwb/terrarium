@@ -69,8 +69,8 @@ ARM64 ISOs instead of x86_64 ones.
 ## Using it
 
 - **Ready-made Linux (fastest):** open Terrarium.app (or press ⌘N), choose
-  Linux ▸ *Ready-made image*, pick a distribution, and enter a user name and
-  password. Available: Ubuntu 26.04 LTS and 24.04 LTS, Debian 13, Fedora Cloud
+  Linux, click a distribution's card, and enter a user name and
+  password. Available: Ubuntu 26.04 LTS or 24.04 LTS (set *Version*), Debian 13, Fedora Cloud
   (newest release), AlmaLinux 10, Rocky Linux 10, CentOS Stream 10, openSUSE
   Tumbleweed, Alpine 3.25, and on Intel Macs Arch Linux (Arch publishes no
   Arm image). Terrarium
@@ -81,14 +81,20 @@ ARM64 ISOs instead of x86_64 ones.
   grows the root partition to the disk size you chose, and mounts shared
   folders at `/mnt/terrarium` on first use. Then `ssh <user>@<ip>`
   (Machine ▸ Copy IP Address) works right away.
-- **GitHub Actions runner:** Linux ▸ *Ready-made image* ▸ *GitHub Actions
-  runner (Ubuntu 24.04)*. Enter a repository (`owner/repo`) or organization
+- **Ready-made Linux with a desktop:** for Ubuntu, Debian and Fedora, pick
+  *GNOME* or *KDE Plasma* under **Desktop** (*Shell only* is the default). The
+  first start installs it from the distribution's own packages, with Firefox
+  and clipboard sharing, shows its progress, and restarts to a graphical
+  login. That's up to 1 GB more to download and can take 10 minutes or more.
+  Linux guests have no 3D acceleration, so the CPU draws the desktop; 8 GB of
+  memory is suggested. If setup is interrupted, it continues at the next start.
+  Setup log: `/var/log/terrarium-desktop.log`.
+- **GitHub Actions runner:** Linux ▸ *GitHub Runner*. Enter a repository (`owner/repo`) or organization
   and labels (default `terrarium`). Terrarium gets a registration token
   with your GitHub CLI sign-in (`gh auth login`; you need admin rights on
   the repo or org), or you can paste one from the repo's Settings ▸ Actions ▸
-  Runners ▸ New runner. On first boot the machine installs git and build
-  tools (not Docker, whose first start crashes the guest kernel on first boot
-  under Apple's virtualization about half the time), downloads GitHub's latest runner (checked against the SHA-256
+  Runners ▸ New runner. On first boot the machine installs git,
+  Docker and build tools, downloads GitHub's latest runner (checked against the SHA-256
   in its release notes), registers it under the machine's name, and runs it
   as a service; it shows up in Settings ▸ Actions ▸ Runners a few minutes
   later. Use it with `runs-on: [self-hosted, terrarium]`. The token works
@@ -103,9 +109,9 @@ ARM64 ISOs instead of x86_64 ones.
   saves a `.terra`, and boots the installer. When the installer restarts,
   Terrarium ejects it and boots the installed system from the disk.
 - **Other new machines:** open Terrarium.app (or press ⌘N) for macOS VMs,
-  containers, or to pick an installer by hand (Linux ▸ *Install from disc*).
+  containers, or to pick an installer by hand (Linux ▸ *Other*).
 - **Containers** run any image from Docker Hub or another registry (type it,
-  or pick from *Popular*: Ubuntu, Debian, Alpine, Fedora, Python, Node.js, Go,
+  or click a card: Ubuntu, Debian, Alpine, Fedora, Python, Node.js, Go,
   Rust, Ruby, nginx, Caddy). The machine is named after the image, e.g.
   `postgres:16` → `postgres 16`.
 - **Start:** double-click the file. Each running machine is its own app

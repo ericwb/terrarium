@@ -1,8 +1,8 @@
-# Distribution logos
+# Distribution and container image logos
 
 Single-color SVG logos from [Simple Icons](https://simpleicons.org) 16.41.0
 (CC0 1.0 for the SVG data). The logos themselves are trademarks of their
-projects; Terrarium shows them only to identify the distribution a machine runs.
+projects; Terrarium shows them only to identify what a machine runs.
 See each project's guidelines before using them elsewhere:
 
 | Logo | Guidelines |
@@ -15,6 +15,15 @@ See each project's guidelines before using them elsewhere:
 | GitHub Actions | https://github.com/logos |
 | Kali Linux | https://www.kali.org/docs/policy/trademark/ |
 | openSUSE | https://en.opensuse.org/Portal:Artwork |
+| GNOME | https://gitlab.gnome.org/Teams/Design/brand |
+| KDE Plasma | https://kde.org/stuff/clipart/ |
+| Python | https://www.python.org/community/logos/ |
+| Node.js | https://nodejs.org/en/about/branding |
+| Go | https://blog.golang.org/go-brand |
+| Rust | https://www.rust-lang.org/policies/media-guide |
+| Ruby | https://www.ruby-lang.org/en/about/logo/ |
+| nginx | https://www.nginx.com/press/ |
+| Caddy | https://caddyserver.com |
 | Rocky Linux, CentOS, Alpine Linux, Linux Mint | the projects' websites |
 
 `scripts/make-logos.swift` renders them into `Resources/Logos/*.png`.
