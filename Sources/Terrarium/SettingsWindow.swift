@@ -32,10 +32,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.contentViewController = host
         if let parent = session?.window, parent.isVisible {
             window.setFrameTopLeftPoint(NSPoint(x: parent.frame.midX - 240, y: parent.frame.maxY - 40))
-        } else { window.center() }
+        } else { window.fitContentAndCenter() }
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Each tab has its own height.
+    func windowDidResize(_ notification: Notification) { window?.keepOnScreen() }
 
     func windowWillClose(_ notification: Notification) { onClose?() }
 
