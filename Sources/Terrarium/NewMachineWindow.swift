@@ -25,7 +25,7 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
             cancel: { [weak self] in self?.close() }))
         host.sizingOptions = [.preferredContentSize]   // the window fits the form; no scrolling
         window.contentViewController = host
-        window.center()
+        window.fitContentAndCenter()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -35,6 +35,9 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
         model.prefill(installer: url)
         window?.title = "New Virtual Machine"
     }
+
+    /// The form's height changes with what you choose.
+    func windowDidResize(_ notification: Notification) { window?.keepOnScreen() }
 
     func windowWillClose(_ notification: Notification) { onCancel() }
 
