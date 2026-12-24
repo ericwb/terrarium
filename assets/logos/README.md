@@ -15,6 +15,8 @@ See each project's guidelines before using them elsewhere:
 | GitHub Actions | https://github.com/logos |
 | Kali Linux | https://www.kali.org/docs/policy/trademark/ |
 | openSUSE | https://en.opensuse.org/Portal:Artwork |
+| GNOME | https://gitlab.gnome.org/Teams/Design/brand |
+| KDE Plasma | https://kde.org/stuff/clipart/ |
 | Python | https://www.python.org/community/logos/ |
 | Node.js | https://nodejs.org/en/about/branding |
 | Go | https://blog.golang.org/go-brand |
