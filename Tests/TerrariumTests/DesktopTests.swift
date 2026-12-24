@@ -7,7 +7,7 @@ import Testing
 
     @Test func offeredOnlyWhereSupported() throws {
         for id in ["ubuntu-26.04", "ubuntu-24.04", "debian-13", "fedora"] {
-            #expect(Desktop.available(for: try image(id)) == [.gnome, .kde], "\(id)")
+            #expect(Desktop.available(for: try image(id)) == [.kde, .gnome], "\(id)")
         }
         for id in ["github-runner-ubuntu-24.04", "almalinux-10", "alpine-3.25", "opensuse-tumbleweed", "arch"] {
             #expect(Desktop.available(for: try image(id)).isEmpty, "\(id)")
