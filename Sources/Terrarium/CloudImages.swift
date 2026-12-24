@@ -36,7 +36,7 @@ struct CloudImage: Identifiable, Hashable {
     let id: String
     let name: String           // "Ubuntu 26.04 LTS"
     let shortName: String      // machine name default
-    let section: String        // Distribution menu section
+    let detail: String         // version line on the wizard's card
     let family: Family
     let downloadMB: Int        // approximate, for the wizard
     let format: Format
@@ -57,70 +57,76 @@ struct CloudImage: Identifiable, Hashable {
     }
 
     static let catalog: [CloudImage] = [
-        CloudImage(id: "ubuntu-26.04", name: "Ubuntu 26.04 LTS", shortName: "Ubuntu 26.04", section: "Ubuntu & Debian",
+        CloudImage(id: "ubuntu-26.04", name: "Ubuntu 26.04 LTS", shortName: "Ubuntu 26.04", detail: "26.04 LTS",
                    family: .debian, downloadMB: 900, format: .qcow2,
                    source: fixed("https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-arm64.img",
                                  "https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-amd64.img"),
                    checksums: .list("SHA256SUMS")),
-        CloudImage(id: "ubuntu-24.04", name: "Ubuntu 24.04 LTS", shortName: "Ubuntu 24.04", section: "Ubuntu & Debian",
+        CloudImage(id: "ubuntu-24.04", name: "Ubuntu 24.04 LTS", shortName: "Ubuntu 24.04", detail: "24.04 LTS",
                    family: .debian, downloadMB: 600, format: .qcow2,
                    source: fixed("https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-arm64.img",
                                  "https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.img"),
                    checksums: .list("SHA256SUMS")),
-        CloudImage(id: "github-runner-ubuntu-24.04", name: "GitHub Actions runner (Ubuntu 24.04)", shortName: "GitHub Runner",
-                   section: "Services", family: .debian, downloadMB: 600, format: .qcow2,
-                   // The same image as Ubuntu 24.04, so they share one download.
-                   source: fixed("https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-arm64.img",
-                                 "https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.img"),
-                   checksums: .list("SHA256SUMS"), role: .githubRunner),
-        CloudImage(id: "debian-13", name: "Debian 13 (trixie)", shortName: "Debian 13", section: "Ubuntu & Debian",
+        CloudImage(id: "debian-13", name: "Debian 13 (trixie)", shortName: "Debian 13", detail: "13 (trixie)",
                    family: .debian, downloadMB: 300, format: .tarXZ(entry: "disk.raw"),
                    source: fixed("https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-arm64.tar.xz",
                                  "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.tar.xz"),
                    checksums: .list("SHA512SUMS")),
-        CloudImage(id: "fedora", name: "Fedora Cloud (latest)", shortName: "Fedora", section: "Red Hat family",
+        CloudImage(id: "fedora", name: "Fedora Cloud (latest)", shortName: "Fedora", detail: "Latest release",
                    family: .redhat, downloadMB: 570, format: .qcow2, source: .fedoraLatest,
                    checksums: .fedoraRelease),
-        CloudImage(id: "almalinux-10", name: "AlmaLinux 10", shortName: "AlmaLinux 10", section: "Red Hat family",
+        CloudImage(id: "almalinux-10", name: "AlmaLinux 10", shortName: "AlmaLinux 10", detail: "10",
                    family: .redhat, downloadMB: 450, format: .qcow2,
                    source: fixed("https://repo.almalinux.org/almalinux/10/cloud/aarch64/images/AlmaLinux-10-GenericCloud-latest.aarch64.qcow2",
                                  "https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2"),
                    checksums: .list("CHECKSUM")),
-        CloudImage(id: "rocky-10", name: "Rocky Linux 10", shortName: "Rocky Linux 10", section: "Red Hat family",
+        CloudImage(id: "rocky-10", name: "Rocky Linux 10", shortName: "Rocky Linux 10", detail: "10",
                    family: .redhat, downloadMB: 470, format: .qcow2,
                    source: fixed("https://dl.rockylinux.org/pub/rocky/10/images/aarch64/Rocky-10-GenericCloud-Base.latest.aarch64.qcow2",
                                  "https://dl.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2"),
                    checksums: .list("CHECKSUM")),
-        CloudImage(id: "centos-stream-10", name: "CentOS Stream 10", shortName: "CentOS Stream 10", section: "Red Hat family",
+        CloudImage(id: "centos-stream-10", name: "CentOS Stream 10", shortName: "CentOS Stream 10", detail: "Stream 10",
                    family: .redhat, downloadMB: 900, format: .qcow2,
                    source: fixed("https://cloud.centos.org/centos/10-stream/aarch64/images/CentOS-Stream-GenericCloud-10-latest.aarch64.qcow2",
                                  "https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-latest.x86_64.qcow2"),
                    checksums: .list("CHECKSUM")),
-        CloudImage(id: "opensuse-tumbleweed", name: "openSUSE Tumbleweed", shortName: "openSUSE Tumbleweed", section: "Other",
+        CloudImage(id: "opensuse-tumbleweed", name: "openSUSE Tumbleweed", shortName: "openSUSE Tumbleweed", detail: "Tumbleweed",
                    family: .suse, downloadMB: 290, format: .qcow2,
                    source: fixed("https://download.opensuse.org/ports/aarch64/tumbleweed/appliances/openSUSE-Tumbleweed-Minimal-VM.aarch64-Cloud.qcow2",
                                  "https://download.opensuse.org/tumbleweed/appliances/openSUSE-Tumbleweed-Minimal-VM.x86_64-Cloud.qcow2"),
                    checksums: .beside(".sha256")),
-        CloudImage(id: "alpine-3.25", name: "Alpine 3.25", shortName: "Alpine 3.25", section: "Other",
+        CloudImage(id: "alpine-3.25", name: "Alpine 3.25", shortName: "Alpine 3.25", detail: "3.25",
                    family: .alpine, downloadMB: 200, format: .qcow2,
                    source: fixed("https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.0-aarch64-cloudinit-r0.qcow2",
                                  "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.0-x86_64-cloudinit-r0.qcow2"),
                    checksums: .beside(".sha512")),
-        CloudImage(id: "arch", name: "Arch Linux (latest)", shortName: "Arch Linux", section: "Other",
+        CloudImage(id: "arch", name: "Arch Linux (latest)", shortName: "Arch Linux", detail: "Latest",
                    family: .arch, downloadMB: 550, format: .qcow2,
                    source: fixed(nil,   // Arch publishes x86_64 only
                                  "https://geo.mirror.pkgbuild.com/images/latest/Arch-Linux-x86_64-cloudimg.qcow2"),
                    checksums: .beside(".SHA256")),
+        CloudImage(id: "github-runner-ubuntu-24.04", name: "GitHub Actions runner (Ubuntu 24.04)", shortName: "GitHub Runner",
+                   detail: "Ubuntu 24.04", family: .debian, downloadMB: 600, format: .qcow2,
+                   // The same image as Ubuntu 24.04, so they share one download.
+                   source: fixed("https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-arm64.img",
+                                 "https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-amd64.img"),
+                   checksums: .list("SHA256SUMS"), role: .githubRunner),
     ]
 
-    /// Catalog entries grouped for the wizard's menu, in catalog order.
-    static var sections: [(String, [CloudImage])] {
-        var out: [(String, [CloudImage])] = []
-        for c in catalog where c.isAvailable {
-            if let i = out.firstIndex(where: { $0.0 == c.section }) { out[i].1.append(c) } else { out.append((c.section, [c])) }
-        }
-        return out
+    /// The catalog entries this Mac can run, in the order the wizard shows them.
+    static var available: [CloudImage] { catalog.filter(\.isAvailable) }
+
+    /// One image per distribution (its newest version), for the wizard's cards.
+    static var distributions: [CloudImage] {
+        var seen: Set<String> = []
+        return available.filter { seen.insert($0.title).inserted }
     }
+
+    /// Every version of this distribution, newest first (including this one).
+    var versions: [CloudImage] { Self.available.filter { $0.title == title } }
+
+    /// The name on the wizard's card, above `detail`.
+    var title: String { role == .githubRunner ? shortName : DistroBrand.matching(id)?.name ?? name }
 
     private var fixedURL: URL? {
         if case let .fixed(arm, x86) = source { return Host.isAppleSilicon ? arm : x86 }
@@ -319,6 +325,8 @@ struct CloudInit {
     var mountShared = true
     /// Set for a ready-made GitHub Actions runner.
     var runner: GitHubRunner.Setup?
+    /// Set to install a desktop: the setup script (see Desktop.script).
+    var desktopScript: String?
 
     /// The public keys in ~/.ssh, so `ssh user@<ip>` works right away.
     static func hostSSHKeys() -> [String] {
@@ -394,17 +402,28 @@ struct CloudInit {
         default:
             break
         }
+        // Ubuntu's own first-boot updates hold the dpkg lock for a while, and apt
+        // fails at once instead of waiting: make every apt wait for it.
+        var files = ""
+        if family == .debian, runner != nil || desktopScript != nil {
+            files += "  - path: /etc/apt/apt.conf.d/90terrarium-lock-timeout\n    content: |\n"
+            files += "      DPkg::Lock::Timeout \"600\";\n"
+        }
+        func addScript(_ path: String, _ text: String, mode: String = "0700") {
+            files += "  - path: \(path)\n    permissions: '\(mode)'\n    content: |\n"
+            files += text.split(separator: "\n", omittingEmptySubsequences: false)
+                .map { $0.isEmpty ? "\n" : "      \($0)\n" }.joined()
+        }
+        if let desktopScript {
+            addScript(Desktop.scriptPath, desktopScript)
+            addScript(Desktop.unitPath, Desktop.unit, mode: "0644")
+        }
         if let runner {
             // Tools most workflows expect, then the runner itself (see GitHubRunner.script).
             y += "package_update: true\npackages: [git, curl, jq, unzip, build-essential, docker.io]\n"
-            // Ubuntu's own first-boot updates hold the dpkg lock for a while, and apt
-            // fails at once instead of waiting: make every apt wait for it.
-            y += "write_files:\n  - path: /etc/apt/apt.conf.d/90terrarium-lock-timeout\n    content: |\n"
-            y += "      DPkg::Lock::Timeout \"600\";\n"
-            y += "  - path: \(GitHubRunner.scriptPath)\n    permissions: '0700'\n    content: |\n"
-            y += GitHubRunner.script(runner, user: user).split(separator: "\n", omittingEmptySubsequences: false)
-                .map { $0.isEmpty ? "\n" : "      \($0)\n" }.joined()
+            addScript(GitHubRunner.scriptPath, GitHubRunner.script(runner, user: user))
         }
+        if !files.isEmpty { y += "write_files:\n" + files }
         var cmds = ["[mkdir, -p, /mnt/terrarium]"]
         if mountShared {
             // Terrarium's shared folders (Settings ▸ Sharing). systemd mounts on first
@@ -419,7 +438,10 @@ struct CloudInit {
             }
         }
         if runner != nil { cmds.append("[bash, \(GitHubRunner.scriptPath)]") }
-        if mountShared || runner != nil {
+        if desktopScript != nil {
+            cmds += ["[systemctl, daemon-reload]", "[systemctl, enable, --now, --no-block, terrarium-desktop.service]"]
+        }
+        if mountShared || runner != nil || desktopScript != nil {
             y += "runcmd:\n" + cmds.map { "  - \($0)\n" }.joined()
         }
         return y
@@ -701,10 +723,17 @@ struct DistroBrand: Equatable {
     nonisolated(unsafe) static var logoDirectory: URL? = Bundle.main.resourceURL?.appendingPathComponent("Logos")
 
     /// The logo as a template image (draw it tinted).
-    var logoImage: NSImage? {
-        guard let url = Self.logoDirectory?.appendingPathComponent("\(logo).png"),
-              let img = NSImage(contentsOf: url) else { return nil }
+    var logoImage: NSImage? { Self.logoImage(named: logo) }
+
+    nonisolated(unsafe) private static let logos = NSCache<NSURL, NSImage>()
+
+    /// Any logo in Resources/Logos as a template image.
+    static func logoImage(named name: String) -> NSImage? {
+        guard let url = logoDirectory?.appendingPathComponent("\(name).png") else { return nil }
+        if let cached = logos.object(forKey: url as NSURL) { return cached }
+        guard let img = NSImage(contentsOf: url) else { return nil }
         img.isTemplate = true
+        logos.setObject(img, forKey: url as NSURL)
         return img
     }
 

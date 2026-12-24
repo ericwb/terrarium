@@ -18,6 +18,12 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     private var sharesDropped = false
     private var resumingWithoutDropped = false
     private let progress = ProgressModel()
+    /// Covers the guest's console while its first boot installs a desktop.
+    private var setupOverlay: NSView?
+    private var setupPipe: Pipe?
+    private var lastSetupMessage = Date()
+    private var setupWatchdog: Task<Void, Never>?
+    private var setupActivity: NSObjectProtocol?
     private var stateObservation: NSKeyValueObservation?
     private var quitting = false
     private var restarting = false
@@ -282,6 +288,85 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         window.contentView = vmView
         window.makeFirstResponder(vmView)
         grabber.attach(to: window, view: vmView)
+        if bundle.config.desktop != nil, bundle.config.desktopSetUp != true { showSetup() }
+    }
+
+    // MARK: - Desktop setup (first boot of a ready-made Linux machine)
+
+    private func showSetup() {
+        guard setupOverlay == nil else { return }
+        progress.phase = "Starting \(bundle.displayName)…"
+        progress.fraction = nil
+        progress.note = "The first start installs the desktop. It can take 10 minutes or more."
+        let overlay = NSHostingView(rootView: ProgressScreen(model: progress, name: bundle.displayName,
+                                                             kind: bundle.config.kind, brand: DistroBrand.of(bundle.config)))
+        overlay.frame = vmView.bounds
+        overlay.autoresizingMask = [.width, .height]
+        vmView.addSubview(overlay)
+        setupOverlay = overlay
+        // A sleeping Mac drops the guest's downloads.
+        setupActivity = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled,
+                                                              reason: "Installing a desktop in \(bundle.displayName)")
+        // The guest repeats its step every second. If it goes quiet, show its console.
+        lastSetupMessage = Date()
+        setupWatchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                guard let self else { return }
+                if self.state != .running { self.lastSetupMessage = Date() }   // paused
+                if Date().timeIntervalSince(self.lastSetupMessage) > 180 {
+                    Log.info("\(self.bundle.displayName): no word from the desktop setup; showing the console")
+                    self.hideSetup()
+                    return
+                }
+            }
+        }
+    }
+
+    private func hideSetup() {
+        setupWatchdog?.cancel()
+        setupOverlay?.removeFromSuperview()
+        setupOverlay = nil
+        if let setupActivity { ProcessInfo.processInfo.endActivity(setupActivity) }
+        setupActivity = nil
+        progress.note = nil
+        window.makeFirstResponder(vmView)
+    }
+
+    private func handleSetup(_ message: SetupMessage) {
+        guard bundle.config.desktop != nil, bundle.config.desktopSetUp != true else { return }
+        lastSetupMessage = Date()
+        switch message {
+        case .step(let text, let fraction):
+            showSetup()
+            progress.phase = text
+            progress.fraction = fraction
+        case .ready:
+            Log.info("\(bundle.displayName): desktop installed")
+            finishSetup()
+            progress.phase = "Starting the desktop…"
+            progress.fraction = nil
+            // Keep the restart's boot messages covered until the login screen is due.
+            setupWatchdog?.cancel()
+            Task {
+                try? await Task.sleep(nanoseconds: 25_000_000_000)
+                hideSetup()
+            }
+        case .failed:
+            Log.info("\(bundle.displayName): desktop setup failed")
+            hideSetup()
+            let name = bundle.config.desktop.flatMap(Desktop.init(rawValue:))?.name ?? "the desktop"
+            let alert = NSAlert()
+            alert.messageText = "Couldn’t install \(name)"
+            alert.informativeText = "The machine works, with a text login, and tries again the next time it starts. "
+                + "To see what went wrong, log in and read \(Desktop.logPath)."
+            alert.beginSheetModal(for: window) { _ in }
+        }
+    }
+
+    private func finishSetup() {
+        bundle.config.desktopSetUp = true
+        try? bundle.save()
     }
 
     private func showProgress(_ phase: String) {
@@ -711,6 +796,24 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
             port.attachment = spice
             console.ports[0] = port
             config.consoleDevices = [console]
+            if c.desktop != nil {
+                // Always there for these machines, so a suspended one still matches.
+                let pipe = Pipe()
+                pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
+                    let data = h.availableData
+                    guard !data.isEmpty else { h.readabilityHandler = nil; return }
+                    let messages = String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap { SetupMessage(line: String($0)) }
+                    Task { @MainActor in messages.forEach { self?.handleSetup($0) } }
+                }
+                setupPipe = pipe
+                let setup = VZVirtioConsolePortConfiguration()
+                setup.name = Desktop.portName
+                setup.attachment = VZFileHandleSerialPortAttachment(fileHandleForReading: nil,
+                                                                    fileHandleForWriting: pipe.fileHandleForWriting)
+                let device = VZVirtioConsoleDeviceConfiguration()
+                device.ports[0] = setup
+                config.consoleDevices.append(device)
+            }
 
         case .macOS:
             #if arch(arm64)
@@ -920,6 +1023,7 @@ extension VZMacOSRestoreImage {
 final class ProgressModel: ObservableObject {
     @Published var phase = ""
     @Published var fraction: Double?
+    @Published var note: String?
 }
 
 struct ProgressScreen: View {
@@ -951,6 +1055,9 @@ struct ProgressScreen: View {
                     Text("\(Int(f * 100))%").font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.6))
                 } else {
                     ProgressView().controlSize(.small).colorScheme(.dark)
+                }
+                if let note = model.note {
+                    Text(note).font(.callout).foregroundStyle(.white.opacity(0.45)).padding(.top, 8)
                 }
             }
         }
