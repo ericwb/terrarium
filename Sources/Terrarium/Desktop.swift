@@ -6,7 +6,6 @@ enum Desktop: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
     var name: String { self == .gnome ? "GNOME" : "KDE Plasma" }
-    var detail: String { self == .gnome ? "Clean and focused" : "Familiar and customizable" }
     var logo: String { self == .gnome ? "gnome" : "kdeplasma" }
     var rgb: UInt32 { self == .gnome ? 0x4A86CF : 0x1D99F3 }
 
