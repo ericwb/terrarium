@@ -36,8 +36,7 @@ enum Desktop: String, CaseIterable, Identifiable {
     static func available(for image: CloudImage) -> [Desktop] {
         guard image.role == .plain else { return [] }
         switch image.family {
-        case .debian: return allCases
-        case .redhat: return image.id == "fedora" ? allCases : []
+        case .debian, .redhat: return allCases
         case .suse, .alpine, .arch: return []
         }
     }
@@ -68,8 +67,16 @@ enum Desktop: String, CaseIterable, Identifiable {
 
     """
 
+    /// Enterprise Linux ships only GNOME; KDE Plasma comes from EPEL, Fedora's
+    /// add-on repository for it.
+    func needsEPEL(on image: CloudImage) -> Bool {
+        self == .kde && image.family == .redhat && image.id != "fedora"
+    }
+
     private func packages(_ image: CloudImage) -> String {
         switch (self, image.family) {
+        case (.gnome, .redhat) where image.id != "fedora": // CentOS leaves out the only font with the colon GNOME's clock uses.
+            return "@gnome-desktop firefox google-noto-sans-mono-vf-fonts"
         case (.gnome, .redhat): return "@base-graphical @gnome-desktop firefox"
         case (.kde, .redhat): return "@base-graphical @kde-desktop firefox"
         case (.gnome, _):
@@ -86,9 +93,14 @@ enum Desktop: String, CaseIterable, Identifiable {
     func script(for image: CloudImage) -> String {
         let install: String
         if image.family == .redhat {
+            // EPEL's packages need some from CRB, which is off by default.
+            let epel = !needsEPEL(on: image) ? "" : """
+            dnf -y install epel-release dnf-plugins-core
+            dnf config-manager --set-enabled crb
+
+            """
             install = """
-            say - "Downloading \(name)…"
-            # dnf counts packages as "[ 12/815]": first the downloads, then the installation.
+            \(epel)say - "Downloading \(name)…"
             dnf -y install \(packages(image)) spice-vdagent | tee >(watch_dnf)
             """
         } else {
@@ -145,11 +157,14 @@ enum Desktop: String, CaseIterable, Identifiable {
             [ "$now" = "$last" ] || { say "${now%% *}" "${now#* }"; last=$now; }
           done
         }
+        # dnf counts packages: first the downloads, then the installation.
+        # Fedora's dnf 5 starts lines with "[ 12/815]"; Enterprise Linux's dnf 4
+        # starts downloads with "(12/815):" and ends installations with " 12/815".
         watch_dnf() {
           local line last="" now verb=Downloading
           while IFS= read -r line; do
             case $line in *"Running transaction"*) verb=Installing ;; esac
-            [[ $line =~ ^\\[\\ *([0-9]+)/([0-9]+)\\] ]] || continue
+            [[ $line =~ ^[\\[\\(]\\ *([0-9]+)/([0-9]+)[]\\)] || $line =~ \\ ([0-9]+)/([0-9]+)\\ *$ ]] || continue
             [ "${BASH_REMATCH[2]}" -gt 0 ] || continue
             now="$((BASH_REMATCH[1] * 100 / BASH_REMATCH[2])) $verb \(name)…"
             [ "$now" = "$last" ] || { say "${now%% *}" "${now#* }"; last=$now; }
@@ -166,6 +181,9 @@ enum Desktop: String, CaseIterable, Identifiable {
         for dm in gdm gdm3 sddm plasmalogin; do
           if systemctl cat "$dm.service" >/dev/null 2>&1; then systemctl enable "$dm.service" || true; break; fi
         done
+        # AlmaLinux can end up with a mislabeled log folder, which SELinux then
+        # denies to the service behind GNOME's power settings.
+        if command -v restorecon >/dev/null; then restorecon -R /var/log || true; fi
         # The account already exists: skip GNOME's welcome questions.
         for home in /home/*; do
           user=$(basename "$home")

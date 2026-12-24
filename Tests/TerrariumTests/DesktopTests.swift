@@ -7,15 +7,15 @@ import Testing
     private func image(_ id: String) throws -> CloudImage { try #require(CloudImage.named(id)) }
 
     @Test func offeredOnlyWhereSupported() throws {
-        for id in ["ubuntu-26.04", "ubuntu-24.04", "debian-13", "fedora"] {
+        for id in ["ubuntu-26.04", "ubuntu-24.04", "debian-13", "fedora", "almalinux-10", "rocky-10", "centos-stream-10"] {
             #expect(Desktop.available(for: try image(id)) == [.kde, .gnome], "\(id)")
         }
-        for id in ["github-runner-ubuntu-24.04", "almalinux-10", "alpine-3.25", "opensuse-tumbleweed", "arch"] {
+        for id in ["github-runner-ubuntu-24.04", "alpine-3.25", "opensuse-tumbleweed", "arch"] {
             #expect(Desktop.available(for: try image(id)).isEmpty, "\(id)")
         }
     }
 
-    @Test(arguments: ["ubuntu-26.04", "debian-13", "fedora"], Desktop.allCases)
+    @Test(arguments: ["ubuntu-26.04", "debian-13", "fedora", "almalinux-10"], Desktop.allCases)
     func scriptIsValidBash(id: String, desktop: Desktop) throws {
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sh")
         defer { try? FileManager.default.removeItem(at: f) }
@@ -25,6 +25,33 @@ import Testing
         p.arguments = ["-n", f.path]
         try p.run(); p.waitUntilExit()
         #expect(p.terminationStatus == 0)
+    }
+
+    @Test func onlyKDEOnEnterpriseLinuxAddsEPEL() throws {
+        #expect(Desktop.kde.script(for: try image("rocky-10")).contains("install epel-release"))
+        #expect(!Desktop.gnome.script(for: try image("rocky-10")).contains("epel"))
+        #expect(!Desktop.kde.script(for: try image("fedora")).contains("install epel-release"))
+    }
+
+    /// Feeds real dnf output through the script's own progress reader.
+    @Test(arguments: [
+        ("[ 12/200] foo-1.0 100% | 1.2 MiB/s", "6 Downloading"),              // dnf 5
+        ("(50/200): foo-1.0.aarch64.rpm  1.2 MB/s | 34 kB  00:00", "25 Downloading"),   // dnf 4
+        ("Running transaction\n  Installing       : foo-1.0.aarch64     100/200 ", "50 Installing"),
+        ("Total   12 MB/s", ""),
+    ])
+    func readsDnfProgress(output: String, expected: String) throws {
+        let script = Desktop.gnome.script(for: try image("almalinux-10"))
+        let start = try #require(script.range(of: "watch_dnf() {"))
+        let end = try #require(script.range(of: "\n}\n", range: start.upperBound..<script.endIndex))
+        let p = Process(), out = Pipe(), input = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/bin/bash")
+        p.arguments = ["-c", "say() { echo \"$1 $2\"; }\n\(script[start.lowerBound..<end.upperBound])watch_dnf"]
+        p.standardInput = input; p.standardOutput = out
+        try p.run()
+        input.fileHandleForWriting.write(Data((output + "\n").utf8)); try input.fileHandleForWriting.close()
+        let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        #expect(expected.isEmpty ? said.isEmpty : said.hasPrefix(expected), "\(said)")
     }
 
     @Test func userDataInstallsTheSetupService() throws {

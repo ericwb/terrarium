@@ -523,7 +523,9 @@ struct NewMachineView: View {
                 let keys = CloudInit.hostSSHKeyNames()
                 let ssh = keys.isEmpty ? "" : " Adds your SSH key\(keys.count == 1 ? "" : "s")."
                 let dl = model.cloudImage.isCached ? "Already downloaded." : "Downloads ~\(model.cloudImage.downloadMB) MB once."
-                let desk = model.effectiveDesktop.map { " Installs \($0.name) on first start (up to 1 GB more)." } ?? ""
+                let desk = model.effectiveDesktop.map {
+                    " Installs \($0.name)\($0.needsEPEL(on: model.cloudImage) ? " from EPEL" : "") on first start (up to 1 GB more)."
+                } ?? ""
                 return dl + desk + ssh
             }
             return model.accountProblem ?? ""

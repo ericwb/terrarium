@@ -81,10 +81,11 @@ ARM64 ISOs instead of x86_64 ones.
   grows the root partition to the disk size you chose, and mounts shared
   folders at `/mnt/terrarium` on first use. Then `ssh <user>@<ip>`
   (Machine ▸ Copy IP Address) works right away.
-- **Ready-made Linux with a desktop:** for Ubuntu, Debian and Fedora, pick
-  *KDE Plasma* or *GNOME* under **Desktop** (*Shell only* is the default). The
-  first start installs it from the distribution's own packages, with Firefox
-  and clipboard sharing, shows its progress, and restarts to a graphical
+- **Ready-made Linux with a desktop:** for Ubuntu, Debian, Fedora,
+  AlmaLinux, Rocky Linux and CentOS, pick *KDE Plasma* or *GNOME* under
+  **Desktop** (*Shell only* is the default). The first start installs it from
+  the distribution's own packages (KDE Plasma on AlmaLinux, Rocky Linux and
+  CentOS comes from EPEL, which it turns on), with Firefox and clipboard sharing, shows its progress, and restarts to a graphical
   login. That's up to 1 GB more to download and can take 10 minutes or more.
   Linux guests have no 3D acceleration, so the CPU draws the desktop; 8 GB of
   memory is suggested. If setup is interrupted, it continues at the next start.
