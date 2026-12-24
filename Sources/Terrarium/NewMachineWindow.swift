@@ -333,7 +333,7 @@ struct NewMachineView: View {
                     }
                     form {
                         Section("Registration Token") {
-                            SecureField("Token", text: $model.runnerToken, prompt: Text("Optional: gets one with gh"))
+                            secureRow("Token", $model.runnerToken, prompt: "Optional: gets one with gh")
                         }
                     }
                 }
@@ -466,8 +466,8 @@ struct NewMachineView: View {
                     }
                 }
                 TextField("User name", text: $model.user)
-                SecureField("Password", text: $model.password, prompt: Text("For login and sudo"))
-                SecureField("Confirm", text: $model.confirmPassword, prompt: Text("Type it again"))
+                secureRow("Password", $model.password, prompt: "For login and sudo")
+                secureRow("Confirm", $model.confirmPassword, prompt: "Type it again")
             case .linux:
                 fileRow(label: "Disc image", placeholder: "\(Host.guestArchitecture) .iso", types: [UTType(filenameExtension: "iso") ?? .diskImage, .diskImage])
                 if let warning = model.architectureWarning {
@@ -481,6 +481,18 @@ struct NewMachineView: View {
                 TextField("Command", text: $model.command, prompt: Text("Image default"))
                 TextField("Ports", text: $model.ports, prompt: Text("8080:80, 5432:5432"))
             }
+        }
+    }
+
+    /// Grouped forms align text to the right, so dots would slide left as you
+    /// type. A box with left-aligned text fills the way password fields usually do.
+    private func secureRow(_ label: String, _ text: Binding<String>, prompt: String) -> some View {
+        LabeledContent(label) {
+            SecureField(label, text: text, prompt: Text(prompt))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.leading)
+                .frame(width: 200)
         }
     }
 
