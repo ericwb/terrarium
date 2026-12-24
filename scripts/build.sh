@@ -38,6 +38,7 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/*.icns "$APP/Contents/Resources/"
 [ -d Resources/Logos ] || swift scripts/make-logos.swift
 cp -R Resources/Logos "$APP/Contents/Resources/Logos"
+cp -R Resources/Desktops "$APP/Contents/Resources/Desktops"
 # SwiftPM resource bundles (SwiftTerm ships none today, but be future-proof)
 find "$BIN" -maxdepth 1 -name '*.bundle' -exec cp -R {} "$APP/Contents/Resources/" \;
 

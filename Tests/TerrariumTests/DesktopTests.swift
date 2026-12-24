@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Terrarium
@@ -101,5 +102,17 @@ import Testing
         #expect(m.config().desktop == nil)
         m.choose(try image("fedora"))
         #expect(m.config().desktop == "kde")
+    }
+
+    /// Every desktop the wizard offers has its screenshot.
+    @Test func previewsExist() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Resources/Desktops").standardizedFileURL
+        for image in CloudImage.catalog {
+            for desktop in Desktop.available(for: image) {
+                let file = dir.appendingPathComponent(desktop.previewName(on: image) + ".jpg")
+                #expect(NSImage(contentsOf: file) != nil, "\(file.lastPathComponent)")
+            }
+        }
     }
 }

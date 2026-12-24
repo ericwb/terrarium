@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// A desktop installed on a ready-made Linux machine's first boot.
 enum Desktop: String, CaseIterable, Identifiable {
@@ -9,6 +9,25 @@ enum Desktop: String, CaseIterable, Identifiable {
     var detail: String { self == .gnome ? "Clean and focused" : "Familiar and customizable" }
     var logo: String { self == .gnome ? "gnome" : "kdeplasma" }
     var rgb: UInt32 { self == .gnome ? 0x4A86CF : 0x1D99F3 }
+
+    /// The screenshot's file name in Resources/Desktops, without .jpg: "ubuntu-gnome".
+    func previewName(on image: CloudImage) -> String {
+        "\(image.id.prefix { $0 != "-" })-\(rawValue)"
+    }
+
+    /// This desktop as the distribution ships it.
+    func preview(on image: CloudImage) -> NSImage? {
+        guard let url = Self.previewDirectory?.appendingPathComponent(previewName(on: image) + ".jpg") else { return nil }
+        if let cached = Self.previews.object(forKey: url as NSURL) { return cached }
+        guard let shot = NSImage(contentsOf: url) else { return nil }
+        Self.previews.setObject(shot, forKey: url as NSURL)
+        return shot
+    }
+
+    nonisolated(unsafe) private static let previews = NSCache<NSURL, NSImage>()
+
+    /// Where the screenshots live; the app bundle unless a test points elsewhere.
+    nonisolated(unsafe) static var previewDirectory: URL? = Bundle.main.resourceURL?.appendingPathComponent("Desktops")
 
     /// Suggested when a desktop is chosen; a text login is happy with less.
     static let memoryGiB = 8
