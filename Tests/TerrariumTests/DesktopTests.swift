@@ -7,15 +7,16 @@ import Testing
     private func image(_ id: String) throws -> CloudImage { try #require(CloudImage.named(id)) }
 
     @Test func offeredOnlyWhereSupported() throws {
-        for id in ["ubuntu-26.04", "ubuntu-24.04", "debian-13", "fedora", "almalinux-10", "rocky-10", "centos-stream-10"] {
+        for id in ["ubuntu-26.04", "ubuntu-24.04", "debian-13", "fedora", "almalinux-10", "rocky-10", "centos-stream-10",
+                   "opensuse-tumbleweed"] {
             #expect(Desktop.available(for: try image(id)) == [.kde, .gnome], "\(id)")
         }
-        for id in ["github-runner-ubuntu-24.04", "alpine-3.25", "opensuse-tumbleweed", "arch"] {
+        for id in ["github-runner-ubuntu-24.04", "alpine-3.25", "arch"] {
             #expect(Desktop.available(for: try image(id)).isEmpty, "\(id)")
         }
     }
 
-    @Test(arguments: ["ubuntu-26.04", "debian-13", "fedora", "almalinux-10"], Desktop.allCases)
+    @Test(arguments: ["ubuntu-26.04", "debian-13", "fedora", "almalinux-10", "opensuse-tumbleweed"], Desktop.allCases)
     func scriptIsValidBash(id: String, desktop: Desktop) throws {
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sh")
         defer { try? FileManager.default.removeItem(at: f) }
@@ -33,7 +34,7 @@ import Testing
         #expect(!Desktop.kde.script(for: try image("fedora")).contains("install epel-release"))
     }
 
-    /// Feeds real dnf output through the script's own progress reader.
+    /// Feeds real package manager output through the script's own progress readers.
     @Test(arguments: [
         ("[ 12/200] foo-1.0 100% | 1.2 MiB/s", "6 Downloading"),              // dnf 5
         ("(50/200): foo-1.0.aarch64.rpm  1.2 MB/s | 34 kB  00:00", "25 Downloading"),   // dnf 4
@@ -41,12 +42,25 @@ import Testing
         ("Total   12 MB/s", ""),
     ])
     func readsDnfProgress(output: String, expected: String) throws {
+        try expect("watch_dnf", reading: output, says: expected)
+    }
+
+    @Test(arguments: [
+        ("4 new packages to install.\nPreloading: tree-2.3.2-1.3.aarch64.rpm [done]", "25 Downloading"),
+        ("(3/4) Installing: tree-2.3.2-1.3.aarch64 [..done]", "75 Installing"),
+        ("Preloading: tree-2.3.2-1.3.aarch64.rpm [done]", ""),   // total unknown
+    ])
+    func readsZypperProgress(output: String, expected: String) throws {
+        try expect("watch_zypper", reading: output, says: expected)
+    }
+
+    private func expect(_ reader: String, reading output: String, says expected: String) throws {
         let script = Desktop.gnome.script(for: try image("almalinux-10"))
-        let start = try #require(script.range(of: "watch_dnf() {"))
+        let start = try #require(script.range(of: "\(reader)() {"))
         let end = try #require(script.range(of: "\n}\n", range: start.upperBound..<script.endIndex))
         let p = Process(), out = Pipe(), input = Pipe()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
-        p.arguments = ["-c", "say() { echo \"$1 $2\"; }\n\(script[start.lowerBound..<end.upperBound])watch_dnf"]
+        p.arguments = ["-c", "say() { echo \"$1 $2\"; }\n\(script[start.lowerBound..<end.upperBound])\(reader)"]
         p.standardInput = input; p.standardOutput = out
         try p.run()
         input.fileHandleForWriting.write(Data((output + "\n").utf8)); try input.fileHandleForWriting.close()
@@ -64,6 +78,17 @@ import Testing
         #expect(y.contains("  - path: \(Desktop.unitPath)\n    permissions: '0644'"))
         #expect(y.contains("  - [systemctl, enable, --now, --no-block, terrarium-desktop.service]"))
         #expect(Desktop.unit.contains("ConditionPathExists=!\(Desktop.readyPath)"))
+    }
+
+    /// YAML keeps only the last of two equal keys, which once dropped openSUSE's sudo setting.
+    @Test func desktopKeepsTheOtherFiles() throws {
+        var ci = CloudInit(family: .suse, user: "sam", password: "pw", hostname: "h", instanceID: "i", sshKeys: [])
+        for script in [nil, Desktop.kde.script(for: try image("opensuse-tumbleweed"))] {
+            ci.desktopScript = script
+            let y = ci.userData()
+            #expect(y.components(separatedBy: "\nwrite_files:").count == 2)
+            #expect(y.contains("Defaults:sam !targetpw"))
+        }
     }
 
     /// Runs the real script with its installer and system commands stubbed out.
