@@ -382,7 +382,6 @@ struct NewMachineView: View {
     }
 
     @ViewBuilder private var choices: some View {
-        Text("What would you like to create?").font(.system(size: 22, weight: .bold))
         if Host.isAppleSilicon {   // macOS guests and containers need Apple silicon
             HStack(spacing: 10) {
                 kindCard(.linux, "Linux", "Ready-made or from a disc", "terminal")
