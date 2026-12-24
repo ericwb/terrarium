@@ -402,9 +402,7 @@ struct CloudInit {
         }
         if let runner {
             // Tools most workflows expect, then the runner itself (see GitHubRunner.script).
-            // No Docker: on Ubuntu 24.04 under Apple's virtualization, dockerd's first
-            // start during first boot crashes the guest kernel about half the time.
-            y += "package_update: true\npackages: [git, curl, jq, unzip, build-essential]\n"
+            y += "package_update: true\npackages: [git, curl, jq, unzip, build-essential, docker.io]\n"
             // Ubuntu's own first-boot updates hold the dpkg lock for a while, and apt
             // fails at once instead of waiting: make every apt wait for it.
             y += "write_files:\n  - path: /etc/apt/apt.conf.d/90terrarium-lock-timeout\n    content: |\n"

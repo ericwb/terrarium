@@ -151,6 +151,7 @@ enum GitHubRunner {
         # The network can lag the first boot a little.
         retry curl -fsS -o /dev/null https://github.com
         U=\(q(user))
+        usermod -aG docker "$U" || true
         D="/home/$U/actions-runner"
         if [ -f "$D/.runner" ]; then
           # A copy of another runner machine: don't run under the original's identity.
