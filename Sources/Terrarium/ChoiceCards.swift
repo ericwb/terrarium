@@ -10,7 +10,7 @@ enum CardArt {
     case disc
     /// A screenshot of the desktop as this distribution ships it.
     case desktop(Desktop, on: CloudImage)
-    /// A drawn terminal greeting you to this distribution.
+    /// A drawn text console, logged in to this distribution.
     case shell(CloudImage)
 }
 
@@ -114,38 +114,53 @@ struct ChoiceCard: View {
     }
 }
 
-/// A terminal window with a prompt, for machines without a desktop.
+/// The text console of a machine without a desktop, as it looks after logging in.
 struct ShellPreview: View {
     let image: CloudImage
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: "terminal").font(.system(size: 8))
-                Text(image.title.lowercased()).font(.system(size: 9))
-                Spacer(minLength: 0)
+        Color.black
+            .overlay(alignment: .topLeading) {
+                Text(Self.console(for: image) + "█")
+                    .font(.system(size: 8, design: .monospaced))
+                    .foregroundStyle(Color(white: 0.78))
+                    .fixedSize()
+                    .padding(.leading, 6).padding(.top, 5)
             }
-            .foregroundStyle(.white.opacity(0.6))
-            .padding(.horizontal, 10).frame(height: 18)
-            .background(.white.opacity(0.08))
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Welcome to \(image.title)").fontWeight(.semibold).foregroundStyle(.white)
-                Text("Linux · \(Host.guestArchitecture)").foregroundStyle(.white.opacity(0.55))
-                HStack(spacing: 6) {
-                    Text("~").foregroundStyle(.cyan)
-                    Text("❯").foregroundStyle(.green)
-                    Rectangle().fill(.white.opacity(0.85)).frame(width: 5, height: 11)
-                }
-                .padding(.top, 5)
-            }
-            .font(.system(size: 10, design: .monospaced))
-            .lineLimit(1)
-            .padding(.horizontal, 12).padding(.top, 12)
-            Spacer(minLength: 0)
+            .accessibilityHidden(true)
+    }
+
+    /// A login and two commands, with the prompt this distribution's shell uses.
+    static func console(for image: CloudImage) -> String {
+        let host = String(image.id.prefix { $0 != "-" })
+        // The names these systems use for themselves, without the wizard's notes.
+        let system = (image.name.components(separatedBy: " (").first ?? image.name)
+            .replacingOccurrences(of: "Debian", with: "Debian GNU/Linux")
+            .replacingOccurrences(of: "Fedora Cloud", with: "Fedora Linux")
+        let prompt = switch image.family {
+        case .debian: "user@\(host):~$ "
+        case .redhat, .arch: "[user@\(host) ~]$ "
+        case .suse: "user@\(host):~> "
+        case .alpine: "\(host):~$ "
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(red: 0.07, green: 0.08, blue: 0.10))
-        .accessibilityHidden(true)
+        #if arch(arm64)
+        let machine = "aarch64"
+        #else
+        let machine = "x86_64"
+        #endif
+        return """
+        \(system) \(host) tty1
+
+        \(host) login: user
+        Password:
+        \(prompt)uname -sm
+        Linux \(machine)
+        \(prompt)ls /
+        bin   etc   media  proc  sbin  tmp
+        boot  home  mnt    root  srv   usr
+        dev   lib   opt    run   sys   var
+        \(prompt)
+        """
     }
 }
 
