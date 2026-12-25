@@ -427,10 +427,11 @@ struct NewMachineView: View {
         case .container:
             grid("Image") {
                 ForEach(PopularImage.all) { p in
-                    ChoiceCard(art: .logo(p.logo, p.color), title: p.title, detail: p.image,
+                    ChoiceCard(art: .logo(p.logo, p.color), title: p.title,
                                selected: model.image == p.image) { model.choose(p) }
+                        .help(p.image)
                 }
-                ChoiceCard(art: .symbol("shippingbox"), title: "Other", detail: "Type its name",
+                ChoiceCard(art: .symbol("shippingbox"), title: "Other image",
                            selected: !PopularImage.all.contains { $0.image == model.image }) {
                     if PopularImage.all.contains(where: { $0.image == model.image }) { model.image = "" }
                     imageFocused = true
