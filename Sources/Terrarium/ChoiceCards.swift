@@ -14,13 +14,12 @@ enum CardArt {
     case shell(CloudImage)
 }
 
-/// A clickable card: a picture over a title and maybe a detail line, outlined when chosen.
+/// A clickable card: a picture and a title, outlined when chosen.
 struct ChoiceCard: View {
     enum Layout { case stacked, wide, preview }
 
     let art: CardArt
     let title: String
-    var detail: String?
     let selected: Bool
     var layout: Layout = .stacked
     let choose: () -> Void
@@ -35,13 +34,13 @@ struct ChoiceCard: View {
                 case .stacked:
                     VStack(spacing: 5) {
                         picture.frame(width: 30, height: 30)
-                        labels(.center)
+                        label
                     }
                     .frame(maxWidth: .infinity, minHeight: 66)
                 case .wide:
                     HStack(spacing: 12) {
                         picture.frame(width: 26, height: 26)
-                        labels(.leading)
+                        label
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 6)
@@ -51,7 +50,7 @@ struct ChoiceCard: View {
                         Color.clear.frame(height: 124)
                             .overlay(alignment: cropAnchor) { picture }
                             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        labels(.leading).padding(.horizontal, 2)
+                        label.padding(.horizontal, 2)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -64,7 +63,7 @@ struct ChoiceCard: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .accessibilityLabel(detail.map { "\(title), \($0)" } ?? title)
+        .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -76,12 +75,9 @@ struct ChoiceCard: View {
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
 
-    private func labels(_ alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 1) {
-            Text(title).font(.system(size: 12, weight: .medium))
-            if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(.secondary) }
-        }
-        .lineLimit(1).minimumScaleFactor(0.8)
+    private var label: some View {
+        Text(title).font(.system(size: 12, weight: .medium))
+            .lineLimit(1).minimumScaleFactor(0.8)
     }
 
     @ViewBuilder private var picture: some View {
