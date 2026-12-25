@@ -110,7 +110,7 @@ ARM64 ISOs instead of x86_64 ones.
   saves a `.terra`, and boots the installer. When the installer restarts,
   Terrarium ejects it and boots the installed system from the disk.
 - **Other new machines:** open Terrarium.app (or press ⌘N) for macOS VMs,
-  containers, or to pick an installer by hand (Linux ▸ *Other*).
+  containers, or to pick an installer by hand (Linux ▸ *Install from disc*).
 - **Containers** run any image from Docker Hub or another registry (type it,
   or click a card: Ubuntu, Debian, Alpine, Fedora, Python, Node.js, Go,
   Rust, Ruby, nginx, Caddy). The machine is named after the image, e.g.
