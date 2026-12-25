@@ -330,8 +330,8 @@ struct NewMachineView: View {
                 HStack(alignment: .top, spacing: -20) {
                     form {
                         Section("GitHub") {
-                            TextField("Register with", text: $model.runnerTarget, prompt: Text("owner/repo or organization"))
-                            TextField("Labels", text: $model.runnerLabels, prompt: Text("terrarium"))
+                            TextField("Register with", text: $model.runnerTarget, prompt: Text("owner/repo or organization")).boxedField("Register with")
+                            TextField("Labels", text: $model.runnerLabels, prompt: Text("terrarium")).boxedField("Labels")
                         }
                     }
                     form {
@@ -460,7 +460,7 @@ struct NewMachineView: View {
 
     private var machine: some View {
         Section("Machine") {
-            TextField("Name", text: $model.name)
+            TextField("Name", text: $model.name).boxedField("Name")
             switch model.kind {
             case .linux where model.source == .ready:
                 if model.cloudImage.versions.count > 1 {
@@ -470,7 +470,7 @@ struct NewMachineView: View {
                 } else {
                     LabeledContent("Version", value: model.cloudImage.detail)
                 }
-                TextField("User name", text: $model.user)
+                TextField("User name", text: $model.user).boxedField("User name")
                 secureRow("Password", $model.password, prompt: "For login and sudo")
                 secureRow("Confirm", $model.confirmPassword, prompt: "Type it again")
             case .linux:
@@ -482,23 +482,15 @@ struct NewMachineView: View {
             case .macOS:
                 fileRow(label: "Restore image", placeholder: "Latest macOS", types: [UTType(filenameExtension: "ipsw") ?? .data])
             case .container:
-                TextField("Image", text: $model.image, prompt: Text("ubuntu:latest")).focused($imageFocused)
-                TextField("Command", text: $model.command, prompt: Text("Image default"))
-                TextField("Ports", text: $model.ports, prompt: Text("8080:80, 5432:5432"))
+                TextField("Image", text: $model.image, prompt: Text("ubuntu:latest")).focused($imageFocused).boxedField("Image")
+                TextField("Command", text: $model.command, prompt: Text("Image default")).boxedField("Command")
+                TextField("Ports", text: $model.ports, prompt: Text("8080:80, 5432:5432")).boxedField("Ports")
             }
         }
     }
 
-    /// Grouped forms align text to the right, so dots would slide left as you
-    /// type. A box with left-aligned text fills the way password fields usually do.
     private func secureRow(_ label: String, _ text: Binding<String>, prompt: String) -> some View {
-        LabeledContent(label) {
-            SecureField(label, text: text, prompt: Text(prompt))
-                .labelsHidden()
-                .textFieldStyle(.roundedBorder)
-                .multilineTextAlignment(.leading)
-                .frame(width: 200)
-        }
+        SecureField(label, text: text, prompt: Text(prompt)).boxedField(label)
     }
 
     private var resources: some View {

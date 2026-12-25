@@ -374,8 +374,8 @@ struct SettingsView: View {
 
     @ViewBuilder private var containerGeneral: some View {
         Section {
-            TextField("Image", text: $model.image, prompt: Text("ubuntu:latest"))
-            TextField("Command", text: $model.command, prompt: Text("Image default"))
+            TextField("Image", text: $model.image, prompt: Text("ubuntu:latest")).boxedField("Image", width: 300)
+            TextField("Command", text: $model.command, prompt: Text("Image default")).boxedField("Command", width: 300)
         }
         Section {
             Stepper("CPUs: \(model.cpus)", value: $model.cpus, in: 1...cores)
@@ -385,7 +385,7 @@ struct SettingsView: View {
 
     @ViewBuilder private var containerPorts: some View {
         Section {
-            TextField("Ports", text: $model.ports, prompt: Text("8080:80, 5432:5432"))
+            TextField("Ports", text: $model.ports, prompt: Text("8080:80, 5432:5432")).boxedField("Ports", width: 300)
         } footer: {
             note("host:container pairs, separated by commas.")
         }
@@ -393,8 +393,8 @@ struct SettingsView: View {
 
     @ViewBuilder private var containerEnvironment: some View {
         Section {
-            TextField("Variables", text: $model.env, prompt: Text("KEY=value, OTHER=value"))
-            TextField("Volumes", text: $model.volumes, prompt: Text("/Users/me/src:/src"))
+            TextField("Variables", text: $model.env, prompt: Text("KEY=value, OTHER=value")).boxedField("Variables", width: 300)
+            TextField("Volumes", text: $model.volumes, prompt: Text("/Users/me/src:/src")).boxedField("Volumes", width: 300)
         } footer: {
             note("Separate entries with commas. Volumes are host-path:container-path.")
         }
