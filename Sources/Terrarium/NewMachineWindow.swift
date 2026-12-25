@@ -398,14 +398,14 @@ struct NewMachineView: View {
             grid("Distribution", columns: CloudImage.distributions.count < 10 ? 5 : 6) {
                 ForEach(CloudImage.distributions) { newest in
                     let chosen = model.cloudImage.title == newest.title
-                    let c = chosen ? model.cloudImage : newest   // the card shows the version you picked
+                    let c = chosen ? model.cloudImage : newest   // keep the version you picked
                     let brand = DistroBrand.matching(c.id)
                     ChoiceCard(art: brand.map { .logo($0.logo, $0.color) } ?? .symbol("terminal"),
-                               title: c.title, detail: c.detail,
+                               title: c.title,
                                selected: model.source == .ready && chosen) { model.choose(c) }
                         .help(c.name)
                 }
-                ChoiceCard(art: .disc, title: "Other", detail: "Install from disc",
+                ChoiceCard(art: .disc, title: "Install from disc",
                            selected: model.source == .disc) { model.source = .disc }
                     .help("Install any \(Host.guestArchitecture) Linux from an .iso")
             }
@@ -467,6 +467,8 @@ struct NewMachineView: View {
                     Picker("Version", selection: $model.cloudImage) {
                         ForEach(model.cloudImage.versions) { Text($0.detail).tag($0) }
                     }
+                } else {
+                    LabeledContent("Version", value: model.cloudImage.detail)
                 }
                 TextField("User name", text: $model.user)
                 secureRow("Password", $model.password, prompt: "For login and sudo")
