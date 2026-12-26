@@ -521,11 +521,7 @@ struct NewMachineView: View {
             if model.preparing { return "Getting a runner registration token…" }
             if let problem = model.runnerProblem, model.accountProblem == nil { return problem }
             if model.password.isEmpty || model.accountProblem == nil {
-                let download = model.cloudImage.isCached ? nil : "Downloads ~\(model.cloudImage.downloadMB) MB once."
-                let desktop = model.effectiveDesktop.map {
-                    "Installs \($0.name)\($0.needsEPEL(on: model.cloudImage) ? " from EPEL" : "") on first start (up to 1 GB)."
-                }
-                return [download, desktop].compactMap { $0 }.joined(separator: " ")
+                return model.cloudImage.isCached ? "" : "Downloads ~\(model.cloudImage.downloadMB) MB once."
             }
             return model.accountProblem ?? ""
         case .macOS, .container: return ""
