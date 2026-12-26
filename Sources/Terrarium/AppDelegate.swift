@@ -119,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             ? ContainerSession(bundle: bundle)
             : VMSession(bundle: bundle)
         session = s
+        DockName.set(bundle.displayName)
         let preview = DockPreview(session: s)
         self.preview = preview
         s.onStateChange = { [weak preview] st in preview?.setState(st) }
