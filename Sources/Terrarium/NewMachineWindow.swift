@@ -274,21 +274,27 @@ final class NewMachineModel: ObservableObject {
     var accountProblem: String? {
         if !CloudInit.isValidUser(user) { return "User names use lower-case letters, digits, - and _." }
         if password.isEmpty { return "Choose a password (used to log in and for sudo)." }
+        if password.count < Self.minimumPassword { return PasswordStatus.short.rawValue }
         if password != confirmPassword { return "The passwords don’t match." }
         return nil
     }
 
+    /// The one rule macOS has for its own accounts, and its words for it.
+    static let minimumPassword = 4
+
     enum PasswordStatus: String {
+        case short = "Use four characters or more"
         case weak = "Weak password"
         case different = "Passwords don’t match"
-        case unconfirmed = "Confirm the password"
+        case unconfirmed = "Verify the password"
         case match = "Passwords match"
     }
 
     /// How the password is coming along (nil before typing starts). A weak one is only
-    /// a warning: cloud-init stores it already hashed, so the system takes any.
+    /// a warning. The system itself never objects: cloud-init stores the hash.
     var passwordStatus: PasswordStatus? {
         if password.isEmpty { return nil }
+        if password.count < Self.minimumPassword { return .short }
         // Still typing the same thing isn't a mismatch yet.
         if !password.hasPrefix(confirmPassword) { return .different }
         if password.count < 8 || (user.count > 2 && password.lowercased().contains(user.lowercased())) { return .weak }
@@ -496,7 +502,7 @@ struct NewMachineView: View {
                 }
                 TextField("User name", text: $model.user).boxedField("User name")
                 secureRow("Password", $model.password, prompt: "For login and sudo")
-                secureRow("Confirm", $model.confirmPassword, prompt: "Type it again")
+                secureRow("Verify", $model.confirmPassword, prompt: "Type it again")
                 if let status = model.passwordStatus { passwordRow(status) }
             case .linux:
                 fileRow(label: "Disc image", placeholder: "\(Host.guestArchitecture) .iso", types: [UTType(filenameExtension: "iso") ?? .diskImage, .diskImage])
@@ -517,7 +523,7 @@ struct NewMachineView: View {
     private func passwordRow(_ status: NewMachineModel.PasswordStatus) -> some View {
         let (symbol, color): (String, Color) = switch status {
         case .weak: ("exclamationmark.triangle.fill", .orange)
-        case .different: ("xmark.circle.fill", .red)
+        case .short, .different: ("xmark.circle.fill", .red)
         case .unconfirmed: ("ellipsis.circle", .secondary)
         case .match: ("checkmark.circle.fill", .green)
         }

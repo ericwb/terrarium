@@ -4,6 +4,9 @@ import Testing
 @Suite struct PasswordStatusTests {
     @Test(arguments: [
         ("", "", nil),
+        ("abc", "abc", .short),
+        ("abc", "xyz", .short),
+        ("abcd", "abcd", .weak),
         ("seven77", "seven77", .weak),
         ("Sam-12345", "Sam-12345", .weak),           // contains the user name
         ("eight888", "", .unconfirmed),
@@ -17,6 +20,6 @@ import Testing
         m.user = "sam"; m.password = password; m.confirmPassword = confirm
         #expect(m.passwordStatus == expected)
         // Weak is only a warning.
-        #expect((m.accountProblem == nil) == (!password.isEmpty && password == confirm))
+        #expect((m.accountProblem == nil) == (password.count >= 4 && password == confirm))
     }
 }
