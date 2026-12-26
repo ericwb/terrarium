@@ -350,6 +350,7 @@ struct NewMachineView: View {
                 Button(model.fromInstaller || (model.kind == .linux && model.source == .ready) ? "Create & Start…" : "Create…", action: create).keyboardShortcut(.defaultAction).disabled(!model.canCreate)
             }
             .padding([.horizontal, .bottom], 20)
+            .padding(.top, -10)   // the forms above bring a 20-point margin
         }
         .frame(width: 760)
     }
