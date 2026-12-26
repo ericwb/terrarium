@@ -338,11 +338,6 @@ struct CloudInit {
         }.filter { $0.hasPrefix("ssh-") || $0.hasPrefix("ecdsa-") || $0.hasPrefix("sk-") }
     }
 
-    static func hostSSHKeyNames() -> [String] {
-        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh")
-        return ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasSuffix(".pub") }.sorted()
-    }
-
     /// A Linux user name derived from the Mac's: lower case, letters/digits/-/_.
     static func defaultUser() -> String {
         let s = NSUserName().lowercased().filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
@@ -502,7 +497,7 @@ struct CloudInit {
                 try fm.copyItem(at: mount.appendingPathComponent(name), to: dir.appendingPathComponent(name))
             }
         } catch {
-            try? run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount.path])
+            _ = try? run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount.path])
             throw error
         }
         try run("/usr/bin/hdiutil", ["detach", "-quiet", mount.path])
