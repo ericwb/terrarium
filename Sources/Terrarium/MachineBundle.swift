@@ -174,6 +174,7 @@ final class MachineBundle {
             // Resuming would bring back the original's running system, address and all.
             try? FileManager.default.removeItem(at: stateURL)
             try? FileManager.default.removeItem(at: file("state.json"))
+            SnapshotStore(machine: url).forgetMemory()
             // Ready-made Linux: a new instance ID makes cloud-init treat the copy as a
             // new machine on its next boot: fresh SSH host keys, and its own hostname.
             if exists("seed.iso") {
