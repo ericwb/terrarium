@@ -13,3 +13,17 @@ extension View {
         }
     }
 }
+
+/// A pop-up menu of sizes, as a form row.
+struct SizePicker: View {
+    let title: String
+    @Binding var value: Int
+    let choices: [Int]
+    var label: (Int) -> String = SizeChoices.label
+
+    var body: some View {
+        Picker(title, selection: $value) {
+            ForEach(choices, id: \.self) { Text(label($0)).tag($0) }
+        }
+    }
+}

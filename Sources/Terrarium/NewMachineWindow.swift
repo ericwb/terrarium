@@ -124,7 +124,7 @@ final class NewMachineModel: ObservableObject {
     @Published var confirmPassword = ""
     @Published var name = ""
     @Published var cpus = min(4, ProcessInfo.processInfo.activeProcessorCount)
-    @Published var memoryGiB = 4
+    @Published var memoryGiB = min(4, SizeChoices.hostMemoryGiB)
     @Published var diskGiB = 64
     @Published var installMedia: URL?
     @Published var image = "ubuntu:latest" { didSet { refreshName() } }
@@ -147,7 +147,7 @@ final class NewMachineModel: ObservableObject {
         installMedia = url          // after `kind`, whose didSet clears it
         fromInstaller = true
         suggestName(isMac ? Self.macName(url) : Self.linuxName(url))
-        if isMac { memoryGiB = max(memoryGiB, 8); diskGiB = max(diskGiB, 80) }
+        if isMac { memoryGiB = max(memoryGiB, min(8, SizeChoices.hostMemoryGiB)); diskGiB = max(diskGiB, 80) }
     }
 
     /// "ubuntu-24.04.1-live-server-arm64.iso" → "Ubuntu 24.04.1 Server"
@@ -496,13 +496,13 @@ struct NewMachineView: View {
 
     private var resources: some View {
         Section("Resources") {
-            Stepper("CPUs: \(model.cpus)", value: $model.cpus, in: 1...ProcessInfo.processInfo.activeProcessorCount)
-            Stepper("Memory: \(model.memoryGiB) GB", value: $model.memoryGiB,
-                    in: 1...max(2, Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824) - 2))
+            SizePicker(title: "CPUs", value: $model.cpus, choices: SizeChoices.cpus(current: model.cpus)) { "\($0)" }
+            SizePicker(title: "Memory", value: $model.memoryGiB, choices: SizeChoices.memoryGiB(current: model.memoryGiB))
             if model.kind == .container {
                 Toggle("Mount my home folder at /host", isOn: $model.shareHome)
             } else {
-                Stepper("Disk: \(model.diskGiB) GB", value: $model.diskGiB, in: 8...2048, step: 8)
+                SizePicker(title: "Disk", value: $model.diskGiB,
+                           choices: SizeChoices.diskGiB(current: model.diskGiB, drive: SizeChoices.driveGiB()))
                 Toggle("Share my home folder", isOn: $model.shareHome)
             }
         }
