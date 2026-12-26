@@ -97,25 +97,13 @@ final class NewMachineModel: ObservableObject {
         didSet {
             installMedia = nil
             refreshName()
+            suggestResources()
         }
     }
-    @Published var source: LinuxSource = .ready { didSet { refreshName() } }
-    @Published var cloudImage: CloudImage = CloudImage.catalog[0] { didSet { refreshName() } }
+    @Published var source: LinuxSource = .ready { didSet { refreshName(); suggestResources() } }
+    @Published var cloudImage: CloudImage = CloudImage.catalog[0] { didSet { refreshName(); suggestResources() } }
     /// nil: shell only.
-    @Published var desktop: Desktop? {
-        didSet {
-            // A desktop wants more memory; go back if you didn't change it yourself.
-            if desktop != nil, oldValue == nil, memoryGiB < Desktop.memoryGiB {
-                let roomy = min(Desktop.memoryGiB, max(memoryGiB, Int(ProcessInfo.processInfo.physicalMemory >> 30) / 2))
-                raisedMemory = (from: memoryGiB, to: roomy)
-                memoryGiB = roomy
-            } else if desktop == nil, let raised = raisedMemory {
-                if memoryGiB == raised.to { memoryGiB = raised.from }
-                raisedMemory = nil
-            }
-        }
-    }
-    private var raisedMemory: (from: Int, to: Int)?
+    @Published var desktop: Desktop? { didSet { suggestResources() } }
     var desktops: [Desktop] { kind == .linux && source == .ready ? Desktop.available(for: cloudImage) : [] }
     /// The chosen desktop, if this distribution offers it.
     var effectiveDesktop: Desktop? { desktop.flatMap { desktops.contains($0) ? $0 : nil } }
@@ -123,9 +111,10 @@ final class NewMachineModel: ObservableObject {
     @Published var password = ""
     @Published var confirmPassword = ""
     @Published var name = ""
-    @Published var cpus = min(4, ProcessInfo.processInfo.activeProcessorCount)
-    @Published var memoryGiB = min(4, SizeChoices.hostMemoryGiB)
-    @Published var diskGiB = 64
+    @Published var cpus: Int
+    @Published var memoryGiB: Int
+    @Published var diskGiB: Int
+    private var suggested: SuggestedResources
     @Published var installMedia: URL?
     @Published var image = "ubuntu:latest" { didSet { refreshName() } }
     @Published var command = ""
@@ -147,7 +136,6 @@ final class NewMachineModel: ObservableObject {
         installMedia = url          // after `kind`, whose didSet clears it
         fromInstaller = true
         suggestName(isMac ? Self.macName(url) : Self.linuxName(url))
-        if isMac { memoryGiB = max(memoryGiB, min(8, SizeChoices.hostMemoryGiB)); diskGiB = max(diskGiB, 80) }
     }
 
     /// "ubuntu-24.04.1-live-server-arm64.iso" → "Ubuntu 24.04.1 Server"
@@ -181,7 +169,23 @@ final class NewMachineModel: ObservableObject {
         }
     }
 
-    init() { refreshName() }
+    init() {
+        suggested = SuggestedResources.ideal(kind: .linux, image: CloudImage.catalog[0], desktop: nil).fitting()
+        cpus = suggested.cpus
+        memoryGiB = suggested.memoryGiB
+        diskGiB = suggested.diskGiB
+        refreshName()
+    }
+
+    /// Follows your choice of machine, except for values you set yourself.
+    private func suggestResources() {
+        let new = SuggestedResources.ideal(kind: kind, image: source == .ready ? cloudImage : nil,
+                                           desktop: effectiveDesktop).fitting()
+        if cpus == suggested.cpus { cpus = new.cpus }
+        if memoryGiB == suggested.memoryGiB { memoryGiB = new.memoryGiB }
+        if diskGiB == suggested.diskGiB { diskGiB = new.diskGiB }
+        suggested = new
+    }
 
     /// Fills in a popular image and its usual port mapping.
     func choose(_ p: PopularImage) {
