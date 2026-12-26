@@ -79,8 +79,10 @@ ARM64 ISOs instead of x86_64 ones.
   a login prompt, usually in under a minute. cloud-init creates your account
   (with `sudo`), adds your `~/.ssh/*.pub` keys, uses your Mac's time zone,
   grows the root partition to the disk size you chose, and mounts shared
-  folders at `/mnt/terrarium` on first use. Then `ssh <user>@<ip>`
-  (Machine ▸ Copy IP Address) works right away.
+  folders at `/mnt/terrarium` on first use. Then **Machine ▸ Open in Terminal** (⌥⌘T)
+  opens a Mac terminal window logged in to it over SSH, or use `ssh <user>@<ip>`
+  (Machine ▸ Copy IP Address). Both need a key in `~/.ssh` when the machine is
+  created (`ssh-keygen` makes one).
 - **Ready-made Linux with a desktop:** for Ubuntu, Debian, Fedora,
   AlmaLinux, Rocky Linux, CentOS and openSUSE, pick *KDE Plasma* or *GNOME* under
   **Desktop** (*Shell only* is the default). The first start installs it from
@@ -133,7 +135,7 @@ ARM64 ISOs instead of x86_64 ones.
   `com.apple.vm.networking` entitlement and appears only in builds signed with it.
 - **Machine menu / Dock menu:** Settings, Pause, Shut Down, Force Stop,
   Paste as Keystrokes (⌥⌘V), Show Dropped Files, Eject Disc (⌘E) / Insert Disc… (Linux, live),
-  Copy IP Address, Recreate Container.
+  Open in Terminal (⌥⌘T, ready-made Linux), Copy IP Address, Recreate Container.
 - **Dropping files:** drag files or folders from Finder onto a VM's window to
   copy them into its `dropped` shared folder: `/mnt/terrarium/dropped` on
   ready-made Linux, `/Volumes/My Shared Files/dropped` on macOS guests (other
