@@ -16,6 +16,12 @@ import Testing
         #expect(ideal(.linux, "alpine-3.25").fitting(cores: 2, memoryGiB: 4, driveGiB: 460) == .init(cpus: 1, memoryGiB: 1, diskGiB: 16))
     }
 
+    @Test func shellNeedsLessRoom() {
+        #expect(ideal(.linux, "debian-13").diskGiB == 32)
+        #expect(ideal(.linux, "debian-13", .gnome).diskGiB == 64)
+        #expect(ideal(.linux).diskGiB == 64)   // from a disc
+    }
+
     @Test @MainActor func followsTheChosenMachine() throws {
         let m = NewMachineModel()
         let shell = [m.cpus, m.memoryGiB, m.diskGiB]

@@ -16,7 +16,8 @@ struct SuggestedResources: Equatable {
             if desktop != nil { return .init(cpus: 6, memoryGiB: 8, diskGiB: 64) }
             if image?.role == .githubRunner { return .init(cpus: 4, memoryGiB: 8, diskGiB: 64) }
             if image?.family == .alpine { return .init(cpus: 2, memoryGiB: 1, diskGiB: 16) }
-            return .init(cpus: 4, memoryGiB: 4, diskGiB: 64)
+            // A disc may well install a desktop; a ready-made shell needs less room.
+            return .init(cpus: 4, memoryGiB: 4, diskGiB: image == nil ? 64 : 32)
         }
     }
 
