@@ -454,8 +454,9 @@ struct NewMachineView: View {
         }
     }
 
+    /// Looks like the section titles of the forms below.
     private func heading(_ text: String) -> some View {
-        Text(text.uppercased()).font(.system(size: 11, weight: .semibold)).kerning(0.8).foregroundStyle(.secondary)
+        Text(text).font(.headline).padding(.leading, 10).accessibilityAddTraits(.isHeader)
     }
 
     // MARK: Its settings
