@@ -278,6 +278,29 @@ final class NewMachineModel: ObservableObject {
         return nil
     }
 
+    /// Advice about a weak password; it doesn't stop the machine being created. The
+    /// system can't object itself, because cloud-init stores the password already
+    /// hashed, but it may when the user changes the password later. Waits until the
+    /// password is being confirmed, so it doesn't flash by while typing.
+    var passwordNote: String? {
+        guard !password.isEmpty, !confirmPassword.isEmpty else { return nil }
+        let name = isRunner ? "Ubuntu" : cloudImage.shortName
+        let minimum: Int?
+        switch cloudImage.family {
+        case .redhat: minimum = 8
+        case .debian, .suse: minimum = 6
+        case .alpine, .arch: minimum = nil   // no rule worth quoting
+        }
+        if password.count < minimum ?? 6 {
+            return minimum.map { "Short password. \(name) usually asks for at least \($0) characters." }
+                ?? "Short password. It may be easy to guess."
+        }
+        if user.count > 2, password.lowercased().contains(user.lowercased()) {
+            return "This password contains your user name, so it may be easy to guess."
+        }
+        return nil
+    }
+
     /// Why the runner can't be set up yet (nil when it can, or isn't a runner).
     var runnerProblem: String? {
         guard isRunner else { return nil }
@@ -480,6 +503,9 @@ struct NewMachineView: View {
                 TextField("User name", text: $model.user).boxedField("User name")
                 secureRow("Password", $model.password, prompt: "For login and sudo")
                 secureRow("Confirm", $model.confirmPassword, prompt: "Type it again")
+                if let note = model.passwordNote {
+                    Text(note).foregroundStyle(.secondary).font(.callout)
+                }
             case .linux:
                 fileRow(label: "Disc image", placeholder: "\(Host.guestArchitecture) .iso", types: [UTType(filenameExtension: "iso") ?? .diskImage, .diskImage])
                 if let warning = model.architectureWarning {
