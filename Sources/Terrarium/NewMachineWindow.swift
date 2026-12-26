@@ -523,8 +523,7 @@ struct NewMachineView: View {
                 return [download, desktop].compactMap { $0 }.joined(separator: " ")
             }
             return model.accountProblem ?? ""
-        case .macOS: return model.installMedia == nil ? "Downloads the latest macOS (~15 GB) and installs it on first launch." : "Installs on first launch."
-        case .container: return "Any image from Docker Hub or another registry; pulled on first launch."
+        case .macOS, .container: return ""
         }
     }
 
