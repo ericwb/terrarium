@@ -17,7 +17,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         self.bundle = bundle
         self.session = session
         model = SettingsModel(config: bundle.config, running: session?.state == .running || session?.state == .paused,
-                              diskBytes: (try? bundle.diskURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(UInt64.init) ?? 0)
+                              diskBytes: (try? bundle.diskURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(UInt64.init) ?? 0,
+                              driveGiB: SizeChoices.driveGiB(at: bundle.url))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 660),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "\(bundle.displayName) Settings"
@@ -82,6 +83,7 @@ final class SettingsModel: ObservableObject {
     let original: MachineConfig
     let running: Bool
     let minDiskGiB: Int
+    let driveGiB: Int
 
     @Published var cpus: Int
     @Published var memoryGiB: Int
@@ -98,7 +100,8 @@ final class SettingsModel: ObservableObject {
     @Published var env: String
     @Published var volumes: String
 
-    init(config c: MachineConfig, running: Bool, diskBytes: UInt64) {
+    init(config c: MachineConfig, running: Bool, diskBytes: UInt64, driveGiB: Int = SizeChoices.driveGiB()) {
+        self.driveGiB = driveGiB
         original = c
         self.running = running
         let gib = Int((diskBytes + (1 << 30) - 1) >> 30)
@@ -188,8 +191,6 @@ struct SettingsView: View {
     let apply: () -> Void
     let cancel: () -> Void
 
-    private let maxMemory = max(2, Int(ProcessInfo.processInfo.physicalMemory >> 30) - 2)
-    private let cores = ProcessInfo.processInfo.activeProcessorCount
     /// Reopens on the tab used last, like other Mac settings windows.
     @AppStorage("settingsTab") private var tab = "general"
 
@@ -238,7 +239,7 @@ struct SettingsView: View {
 
     @ViewBuilder private var general: some View {
         Section {
-            Stepper("CPUs: \(model.cpus)", value: $model.cpus, in: 1...cores)
+            cpuRow
             memoryRow
         }
         if model.original.kind == .linux {
@@ -258,16 +259,18 @@ struct SettingsView: View {
         return false
     }
 
+    private var cpuRow: some View {
+        SizePicker(title: "CPUs", value: $model.cpus, choices: SizeChoices.cpus(current: model.cpus)) { "\($0)" }
+    }
+
     private var memoryRow: some View {
-        LabeledContent("Memory: \(model.memoryGiB) GB") {
-            Slider(value: Binding(get: { Double(model.memoryGiB) }, set: { model.memoryGiB = Int($0.rounded()) }),
-                   in: 1...Double(maxMemory), step: 1).frame(width: 220)
-        }
+        SizePicker(title: "Memory", value: $model.memoryGiB, choices: SizeChoices.memoryGiB(current: model.memoryGiB))
     }
 
     @ViewBuilder private var storage: some View {
         Section("Disk") {
-            Stepper("Size: \(model.diskGiB) GB", value: $model.diskGiB, in: model.minDiskGiB...4096, step: 8)
+            SizePicker(title: "Size", value: $model.diskGiB,
+                       choices: SizeChoices.diskGiB(current: model.minDiskGiB, from: model.minDiskGiB, drive: model.driveGiB))
             if model.diskGiB > model.minDiskGiB {
                 note("The disk grows when the machine next starts. Then grow the partition inside the guest, e.g. with GNOME Disks or `growpart` and `resize2fs`.")
             } else {
@@ -378,7 +381,7 @@ struct SettingsView: View {
             TextField("Command", text: $model.command, prompt: Text("Image default")).boxedField("Command", width: 300)
         }
         Section {
-            Stepper("CPUs: \(model.cpus)", value: $model.cpus, in: 1...cores)
+            cpuRow
             memoryRow
         }
     }
