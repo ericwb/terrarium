@@ -28,9 +28,6 @@ enum Desktop: String, CaseIterable, Identifiable {
     /// Where the screenshots live; the app bundle unless a test points elsewhere.
     nonisolated(unsafe) static var previewDirectory: URL? = Bundle.main.resourceURL?.appendingPathComponent("Desktops")
 
-    /// Suggested when a desktop is chosen; a text login is happy with less.
-    static let memoryGiB = 8
-
     /// The desktops Terrarium can set up on an image. Only tested pairs are offered.
     static func available(for image: CloudImage) -> [Desktop] {
         guard image.role == .plain else { return [] }

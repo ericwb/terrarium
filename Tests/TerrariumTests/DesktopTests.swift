@@ -135,15 +135,11 @@ import Testing
         #expect(SetupMessage(line: "") == nil)
     }
 
-    @Test @MainActor func choosingADesktopRaisesMemoryAndPutsItBack() throws {
+    @Test @MainActor func desktopIsSavedWithTheMachine() throws {
         let m = NewMachineModel()
-        m.memoryGiB = 2
         m.desktop = .gnome
-        #expect(m.memoryGiB > 2)
         #expect(m.config().desktop == "gnome")
-        m.desktop = .kde
         m.desktop = nil
-        #expect(m.memoryGiB == 2)
         #expect(m.config().desktop == nil)
     }
 
