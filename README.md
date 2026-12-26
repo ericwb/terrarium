@@ -116,7 +116,7 @@ ARM64 ISOs instead of x86_64 ones.
   Rust, Ruby, nginx, Caddy). The machine is named after the image, e.g.
   `postgres:16` → `postgres 16`.
 - **Start:** double-click the file. Each running machine is its own app
-  instance, with its own Dock icon, ⌘-Tab entry and menu bar.
+  instance, with its own Dock icon and ⌘-Tab entry (named after the machine) and menu bar.
 - **Close the window:** the machine keeps running in the Dock. Click the Dock
   icon to bring it back.
 - **Quit (⌘Q):** VMs are *suspended*. Memory is saved into the bundle and the
