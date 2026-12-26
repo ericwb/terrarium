@@ -590,6 +590,14 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         })
         if NetworkMode(bundle.config.network) == .shared {
             let ip = Networking.ipAddress(forMAC: bundle.config.macAddress)
+            if bundle.config.cloudImage != nil {
+                let hasKey = !TerminalLogin.keyFiles().isEmpty   // password logins are off over SSH
+                items.append(NSMenuItem(title: hasKey ? "Open in Terminal" : "Open in Terminal (Needs an SSH Key)",
+                                        key: "t", modifiers: [.command, .option], enabled: running && ip != nil && hasKey) { [weak self] in
+                    guard let self, let ip else { return }
+                    do { try TerminalLogin.open(self.bundle, ip: ip) } catch { NSAlert(error: error).runModal() }
+                })
+            }
             items.append(NSMenuItem(title: ip.map { "Copy IP Address (\($0))" } ?? "IP Address Not Assigned Yet",
                                     enabled: ip != nil) {
                 NSPasteboard.general.clearContents()

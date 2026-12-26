@@ -344,6 +344,16 @@ struct CloudInit {
         return s.first?.isLetter == true ? String(s.prefix(32)) : "user"
     }
 
+    /// The account a seed disc creates. ISO 9660 stores files as they are, so the
+    /// text can be searched for.
+    static func user(inSeed seed: URL) -> String? {
+        guard let data = try? Data(contentsOf: seed),
+              let start = data.range(of: Data("\n  - name: '".utf8)),
+              let end = data[start.upperBound...].firstIndex(of: UInt8(ascii: "'")),
+              let user = String(data: data[start.upperBound..<end], encoding: .utf8), isValidUser(user) else { return nil }
+        return user
+    }
+
     static func isValidUser(_ u: String) -> Bool {
         u.range(of: #"^[a-z_][a-z0-9_-]{0,31}$"#, options: .regularExpression) != nil
             && !["root", "daemon", "bin", "sys", "nobody", "ubuntu", "debian"].contains(u)
