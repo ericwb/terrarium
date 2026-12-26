@@ -133,7 +133,15 @@ ARM64 ISOs instead of x86_64 ones.
   its 192.168.64.x address, shown in Settings and Machine ▸ Copy IP Address)
   or *Disconnected*. *Bridged* needs Apple's restricted
   `com.apple.vm.networking` entitlement and appears only in builds signed with it.
-- **Machine menu / Dock menu:** Settings, Pause, Shut Down, Force Stop,
+- **Snapshots:** Machine ▸ Snapshots ▸ *Take Snapshot…* saves a running VM as it
+  is: disk, settings and memory. *Go Back to This Snapshot…* returns to it, with
+  the same programs open, and offers to save the present first. A snapshot shares its disk
+  with the machine and grows as the machine changes; its memory takes up to the
+  machine's memory size at once. Snapshots are kept in the machine's file, so
+  they are no backup. Where memory can't be saved (Intel Macs), the machine is
+  shut down for the snapshot and started again. A Finder copy keeps its snapshots,
+  but without their memory. Not for containers.
+- **Machine menu / Dock menu:** Settings, Pause, Snapshots, Shut Down, Force Stop,
   Paste as Keystrokes (⌥⌘V), Show Dropped Files, Eject Disc (⌘E) / Insert Disc… (Linux, live),
   Open in Terminal (⌥⌘T, ready-made Linux), Copy IP Address, Recreate Container.
 - **Dropping files:** drag files or folders from Finder onto a VM's window to
@@ -183,6 +191,7 @@ file. Each machine still opens in its own window and Dock icon; `stop` and
     aux.img, hardware.model, machine.id   macOS VM identity
     state.vzsave     saved memory while suspended
     preview.png      last screen frame
+    snapshots/       one folder each: copies of the above, and the memory
 
 `config.json` can also be edited by hand while the machine is shut down.
 

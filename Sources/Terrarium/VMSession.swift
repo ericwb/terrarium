@@ -27,6 +27,9 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     private var stateObservation: NSKeyValueObservation?
     private var quitting = false
     private var restarting = false
+    private var snapshots: SnapshotStore { SnapshotStore(machine: bundle.url) }
+    /// Taking a snapshot or going back to one. The machine can't quit meanwhile.
+    private var snapshotWork: Task<Void, Never>?
     /// The installer the running VM was configured with at boot. Resume must
     /// rebuild exactly this configuration; the live state can differ (eject).
     private var bootInstaller: String?
@@ -144,6 +147,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
 
     private func boot() async {
         do {
+            if try snapshots.finishRestoring() { bundle.config = try MachineBundle(url: bundle.url).config }
             if bundle.config.kind == .macOS && bundle.config.installed != true {
                 try await installMacOS()
             }
@@ -281,7 +285,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         case .stopped, .error: state = .stopped
         @unknown default: break
         }
-        window.subtitle = s == .paused ? "Paused" : ""
+        if snapshotWork == nil { window.subtitle = s == .paused ? "Paused" : "" }
     }
 
     private func showScreen() {
@@ -389,7 +393,7 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     nonisolated func guestDidStop(_ virtualMachine: VZVirtualMachine) {
         Task { @MainActor in
             self.state = .stopped
-            if self.quitting || self.restarting { return }
+            if self.quitting || self.restarting || self.snapshotWork != nil { return }
             if self.finishInstallIfNeeded() { return }
             self.onFinished?(false)
         }
@@ -428,6 +432,10 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     // MARK: - Settings
 
     func applySettings(_ new: MachineConfig) {
+        if let snapshotWork {   // it may be stopping or replacing the machine
+            Task { await snapshotWork.value; applySettings(new) }
+            return
+        }
         let old = bundle.config
         bundle.config = new
         do { try bundle.save() } catch { NSAlert(error: error).beginSheetModal(for: window); return }
@@ -505,6 +513,10 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
 
     func prepareToQuit(_ done: @escaping () -> Void) {
         quitting = true
+        if let snapshotWork {
+            Task { await snapshotWork.value; prepareToQuit(done) }
+            return
+        }
         guard let vm, vm.state == .running || vm.state == .paused else { done(); return }
         state = .stopping
         Task {
@@ -543,6 +555,174 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         #endif
     }
 
+    // MARK: - Snapshots
+
+    /// Whether this Mac can save the machine's memory. If not, it's shut down for a
+    /// snapshot, so the disk is in good order, and started again.
+    private var canSaveMemory: Bool {
+        #if arch(arm64)
+        return vmConfig.map { (try? $0.validateSaveRestoreSupport()) != nil } ?? false
+        #else
+        return false
+        #endif
+    }
+
+    private func snapshotMenu(enabled: Bool) -> NSMenuItem {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(NSMenuItem(title: "Take Snapshot…", enabled: enabled) { [weak self] in self?.askToTakeSnapshot() })
+        let all = snapshots.all()
+        if !all.isEmpty { menu.addItem(.separator()) }
+        for s in all.reversed() {
+            let actions = NSMenu()
+            actions.autoenablesItems = false
+            actions.addItem(NSMenuItem(title: "Go Back to This Snapshot…", enabled: enabled) { [weak self] in self?.askToGoBack(to: s) })
+            actions.addItem(NSMenuItem(title: "Delete…", enabled: enabled) { [weak self] in self?.askToDelete(s) })
+            let item = NSMenuItem(title: "\(s.name) (\(s.date.formatted(date: .abbreviated, time: .shortened)))", action: nil, keyEquivalent: "")
+            item.submenu = actions
+            menu.addItem(item)
+        }
+        let item = NSMenuItem(title: "Snapshots", action: nil, keyEquivalent: "")
+        item.submenu = menu
+        return item
+    }
+
+    private func askToTakeSnapshot() {
+        let alert = NSAlert()
+        alert.messageText = "Take a snapshot of “\(bundle.displayName)”?"
+        alert.informativeText = canSaveMemory
+            ? "You can go back to this moment later, with the same programs open. The machine pauses for a few seconds."
+            : "You can go back to this moment later. The machine shuts down for the snapshot and starts again."
+        let field = NSTextField(string: "Snapshot \(snapshots.all().count + 1)")
+        field.frame = NSRect(x: 0, y: 0, width: 230, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Take Snapshot")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] r in
+            guard r == .alertFirstButtonReturn else { return }
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            self?.takeSnapshot(named: name.isEmpty ? "Snapshot" : name)
+        }
+    }
+
+    private func askToGoBack(to s: Snapshot) {
+        let alert = NSAlert()
+        alert.messageText = "Go back to “\(s.name)”?"
+        alert.informativeText = "“\(bundle.displayName)” returns to how it was on \(s.date.formatted(date: .long, time: .shortened)). "
+            + "Everything changed since then is lost, unless you save it as a snapshot first."
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = "Take a snapshot of the machine as it is now"
+        alert.suppressionButton?.state = .on
+        alert.addButton(withTitle: "Go Back")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] r in
+            guard r == .alertFirstButtonReturn else { return }
+            self?.goBack(to: s, savingCurrent: alert.suppressionButton?.state == .on)
+        }
+    }
+
+    private func askToDelete(_ s: Snapshot) {
+        let alert = NSAlert()
+        alert.messageText = "Delete the snapshot “\(s.name)”?"
+        alert.informativeText = "The machine itself doesn’t change, but you can’t go back to this moment anymore."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Delete").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] r in
+            guard r == .alertFirstButtonReturn, let self else { return }
+            do { try self.snapshots.delete(s.id) } catch { NSAlert(error: error).beginSheetModal(for: self.window) }
+        }
+    }
+
+    func takeSnapshot(named name: String) {
+        snapshotWorking("Taking snapshot…") {
+            try await self.saveSnapshot(named: name)
+            if self.vm?.state == .stopped { await self.boot() }
+        }
+    }
+
+    func goBack(to s: Snapshot, savingCurrent: Bool) {
+        snapshotWorking("Going back…") {
+            if savingCurrent { try await self.saveSnapshot(named: "Before going back to \(s.name)", resume: false) }
+            self.restarting = true
+            defer { self.restarting = false }
+            self.showProgress("Going back to “\(s.name)”…")
+            if let vm = self.vm, vm.state != .stopped { try await vm.stop() }
+            let store = self.snapshots, current = self.bundle.config
+            do {
+                self.bundle.config = try await Task.detached { try store.restore(s, current: current) }.value
+                Log.info("\(self.bundle.displayName): went back to snapshot \(s.name)")
+            } catch {
+                // Nothing was replaced, or boot() completes it: start whatever is there.
+                NSAlert(error: error).beginSheetModal(for: self.window) { _ in }
+            }
+            self.fitWindowToDisplay()
+            await self.boot()
+        }
+    }
+
+    private func snapshotWorking(_ title: String, _ work: @escaping @MainActor () async throws -> Void) {
+        guard snapshotWork == nil, let vm, vm.state == .running || vm.state == .paused else { return }
+        window.subtitle = title
+        snapshotWork = Task {
+            do { try await work() } catch {
+                Log.info("\(bundle.displayName): snapshot failed: \(error)")
+                NSAlert(error: error).beginSheetModal(for: window) { _ in }
+            }
+            snapshotWork = nil
+            window.subtitle = self.vm?.state == .paused ? "Paused" : ""
+        }
+    }
+
+    /// Saves the machine as it is. Afterwards it runs on, unless `resume` is false or
+    /// its memory can't be saved: then it's left paused or shut down.
+    private func saveSnapshot(named name: String, resume: Bool = true) async throws {
+        guard let vm else { return }
+        let live = canSaveMemory, store = snapshots, config = bundle.config, snapshot = Snapshot(name: name)
+        let free = (try? bundle.url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+        let need = Int64(live ? config.memoryMiB : 0) * 1_048_576 + 1_073_741_824
+        if let free, free < need {
+            throw VMError("There isn’t enough free space for a snapshot. It can take up to \(need / 1_073_741_824) GB, "
+                          + "and this Mac has \(max(0, free) / 1_073_741_824) GB free.")
+        }
+        let wasRunning = vm.state == .running
+        do {
+            try store.begin(snapshot)
+            #if arch(arm64)
+            if live {
+                // As for suspending: the framework can't restore a drive on the USB controller.
+                if !legacyLayout { await detachInstaller() }
+                if wasRunning { try await vm.pause() }
+                let dir = store.folder(of: snapshot.id)
+                try await vm.saveMachineStateTo(url: dir.appendingPathComponent("state.vzsave"))
+                if !legacyLayout {
+                    try JSONEncoder().encode(SavedBoot(installer: bootInstaller, dropped: sharesDropped))
+                        .write(to: dir.appendingPathComponent("state.json"))
+                }
+            }
+            #endif
+            if !live {
+                restarting = true
+                defer { restarting = false }
+                showProgress("Shutting down for the snapshot…")
+                if vm.state == .paused { try await vm.resume() }
+                await shutDown(vm, timeout: 60)
+            }
+            try await Task.detached { try store.finish(snapshot, config: config) }.value
+            Log.info("\(bundle.displayName): snapshot \(name) taken (\(live ? "with memory" : "disk only"))")
+        } catch {
+            try? store.delete(snapshot.id)
+            if vm.state == .paused, wasRunning { try? await vm.resume() }
+            if vm.state == .stopped { await boot() } else { syncInstaller() }
+            throw error
+        }
+        if live, resume {
+            if wasRunning { try await vm.resume() }
+            syncInstaller()
+        }
+    }
+
     private func shutDown(_ vm: VZVirtualMachine, timeout: TimeInterval) async {
         if vm.canRequestStop { try? vm.requestStop() }
         let deadline = Date().addingTimeInterval(timeout)
@@ -553,8 +733,9 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
     }
 
     func machineMenuItems() -> [NSMenuItem] {
-        let running = vm?.state == .running
-        let paused = vm?.state == .paused
+        let busy = snapshotWork != nil
+        let running = vm?.state == .running && !busy
+        let paused = vm?.state == .paused && !busy
         var items: [NSMenuItem] = [
             NSMenuItem(title: paused ? "Resume" : "Pause", key: "p", modifiers: [.command, .option],
                        enabled: running || paused) { [weak self] in
@@ -575,6 +756,8 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
                 guard let self else { return }
                 if let t = self.typing { t.cancel(); self.typing = nil } else { self.pasteAsKeystrokes() }
             },
+            // Not while the first start installs a desktop: its progress can't be picked up again.
+            snapshotMenu(enabled: (running || paused) && setupOverlay == nil),
             .separator(),
         ]
         if bundle.config.kind == .linux {
