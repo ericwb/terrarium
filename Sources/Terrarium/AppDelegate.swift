@@ -99,16 +99,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return
         }
 
-        // This process already hosts a machine: give the new one its own process.
-        if session != nil {
-            let cfg = NSWorkspace.OpenConfiguration()
-            cfg.createsNewApplicationInstance = true
-            cfg.activates = true
-            NSWorkspace.shared.open([bundle.url], withApplicationAt: Bundle.main.bundleURL, configuration: cfg)
+        // Every machine gets a process of its own, named after it in the Dock.
+        if session == nil, CommandLine.arguments.contains(MachineLauncher.flag) {
+            start(bundle)
             return
         }
+        MachineLauncher.launch(bundle, app: TerrariumCLI.appURL, activates: true) { error in
+            DispatchQueue.main.async {
+                if let error {
+                    Log.info("\(bundle.displayName): no process of its own: \(error)")
+                    if self.session == nil { self.start(bundle) } else { NSAlert(error: error).runModal() }
+                } else {
+                    self.quitIfIdle()
+                }
+            }
+        }
+    }
 
-        guard bundle.acquireLock() else { return }
+    private func start(_ bundle: MachineBundle) {
+        guard bundle.acquireLock() else { quitIfIdle(); return }
         creator?.close()
         creator = nil
         run(bundle)
@@ -239,6 +248,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         session.prepareToQuit { [weak self] in
             self?.preview?.stampFinderIcon()
             session.bundle.releaseLock()
+            MachineLauncher.removeAlias(id: session.bundle.config.id)
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

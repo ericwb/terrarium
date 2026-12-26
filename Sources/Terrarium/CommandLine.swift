@@ -263,13 +263,9 @@ enum TerrariumCLI {
 
     /// Opens the machine in a new Terrarium instance, without taking focus.
     private static func launch(_ m: MachineBundle) throws {
-        let config = NSWorkspace.OpenConfiguration()
-        config.arguments = ["--open", m.url.path]
-        config.createsNewApplicationInstance = true
-        config.activates = false
         let done = DispatchSemaphore(value: 0)
-        var failure: Error?
-        NSWorkspace.shared.openApplication(at: appURL, configuration: config) { _, error in
+        nonisolated(unsafe) var failure: Error?
+        MachineLauncher.launch(m, app: appURL, activates: false) { error in
             failure = error
             done.signal()
         }
