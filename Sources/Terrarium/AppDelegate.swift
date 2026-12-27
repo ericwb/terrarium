@@ -39,6 +39,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 session.perform(action)
             }
         }
+        // `terrarium snapshot`, answered in two steps: begun, then how it went.
+        DistributedNotificationCenter.default().addObserver(forName: SnapshotRequest.notification, object: nil, queue: .main) { [weak self] n in
+            guard let request = SnapshotRequest.from(n) else { return }
+            MainActor.assumeIsolated {
+                guard let session = self?.session as? VMSession, session.bundle.config.id == request.machine else { return }
+                SnapshotRequest.Reply(request: request.id, finished: false).post(as: SnapshotRequest.Reply.notification)
+                session.perform(request) { error in
+                    SnapshotRequest.Reply(request: request.id, finished: true, error: error?.localizedDescription)
+                        .post(as: SnapshotRequest.Reply.notification)
+                }
+            }
+        }
         // Give a Finder open event a moment to arrive before offering "New Machine".
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             if !self.handledOpen && self.session == nil { self.showCreator() }
