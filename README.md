@@ -69,8 +69,8 @@ ARM64 ISOs instead of x86_64 ones.
 ## Using it
 
 - **Ready-made Linux (fastest):** open Terrarium.app (or press ⌘N), choose
-  Linux, click a distribution's card, and enter a user name and
-  password. Available: Ubuntu 26.04 LTS or 24.04 LTS (set *Version*), Debian 13, Fedora Cloud
+  Linux, click a distribution's card, then Continue (or double-click the card),
+  and enter a user name and password. Available: Ubuntu 26.04 LTS or 24.04 LTS (set *Version*), Debian 13, Fedora Cloud
   (newest release), AlmaLinux 10, Rocky Linux 10, CentOS Stream 10, openSUSE
   Tumbleweed, Alpine 3.25, and on Intel Macs Arch Linux (Arch publishes no
   Arm image). Terrarium

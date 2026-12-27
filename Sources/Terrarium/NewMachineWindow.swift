@@ -81,6 +81,45 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
 final class NewMachineModel: ObservableObject {
     enum LinuxSource: Hashable { case ready, disc }
 
+    /// What to run, then how to set it up.
+    enum Page { case choose, setUp }
+    @Published var page = Page.choose
+
+    /// Whether the first page has all it needs.
+    var canContinue: Bool {
+        switch kind {
+        case .linux: return source == .ready || installMedia != nil
+        case .macOS: return true
+        case .container: return !image.trimmingCharacters(in: .whitespaces).isEmpty
+        }
+    }
+
+    func goOn() { if canContinue { page = .setUp } }
+
+    /// The choice made on the first page: "Ubuntu with GNOME".
+    var summary: String {
+        switch kind {
+        case .linux where source == .ready:
+            if let d = effectiveDesktop { return "\(cloudImage.title) with \(d.name)" }
+            return cloudImage.title
+        case .linux, .macOS:
+            return installMedia == nil ? "macOS" : "Install \(kind == .macOS ? "macOS" : "Linux")"
+        case .container:
+            return PopularImage.all.first { $0.image == image }?.title ?? Self.containerName(image)
+        }
+    }
+
+    /// The rest of it, in small print.
+    var summaryDetail: String {
+        switch kind {
+        case .linux where source == .ready:
+            return isRunner ? "Runs GitHub Actions jobs" : desktops.isEmpty || effectiveDesktop != nil ? "Linux virtual machine" : "Linux virtual machine, shell only"
+        case .linux: return installMedia?.lastPathComponent ?? ""
+        case .macOS: return installMedia?.lastPathComponent ?? "Latest version"
+        case .container: return image
+        }
+    }
+
     @Published var kind: MachineKind = .linux {
         didSet {
             installMedia = nil
@@ -123,6 +162,7 @@ final class NewMachineModel: ObservableObject {
         source = .disc
         installMedia = url          // after `kind`, whose didSet clears it
         fromInstaller = true
+        page = .setUp               // the choice is made
         suggestName(isMac ? Self.macName(url) : Self.linuxName(url))
     }
 
@@ -327,15 +367,67 @@ struct NewMachineView: View {
     let create: () -> Void
     let cancel: () -> Void
 
-    @FocusState private var imageFocused: Bool
+    private enum Field { case image, name, password }
+    @FocusState private var focus: Field?
+
+    /// The same on both pages, whatever is chosen, so cards and buttons stay put.
+    static let size = CGSize(width: 760, height: 564)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 18) {
-                if model.fromInstaller { installerHeader } else { choices }
+            switch model.page {
+            case .choose: choosePage
+            case .setUp: setUpPage
             }
-            .padding([.horizontal, .top], 20)
+            Spacer(minLength: 0)
+            buttons
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+    }
 
+    private var choosePage: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            choices
+            switch model.kind {
+            case .linux where model.source == .disc:
+                bar { fileRow(label: "Disc image", placeholder: "\(Host.guestArchitecture) .iso", types: [UTType(filenameExtension: "iso") ?? .diskImage, .diskImage]) }
+                if let warning = model.architectureWarning { warningLabel(warning).padding(.leading, 10) }
+            case .linux: EmptyView()
+            case .macOS:
+                bar { fileRow(label: "Restore image", placeholder: "Latest macOS", types: [UTType(filenameExtension: "ipsw") ?? .data]) }
+            case .container:
+                bar {
+                    TextField("Image", text: $model.image, prompt: Text("ubuntu:latest"))
+                        .focused($focus, equals: .image).boxedField("Image", width: 300)
+                }
+            }
+        }
+        .padding([.horizontal, .top], 20)
+    }
+
+    /// A form row as wide as the cards above it.
+    private func bar<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(content: content)
+            .labeledContentStyle(BarStyle())
+            .padding(.horizontal, 10).frame(minHeight: 40)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.04)))
+    }
+
+    private struct BarStyle: LabeledContentStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack { configuration.label; Spacer(minLength: 20); configuration.content }
+        }
+    }
+
+    private func warningLabel(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .foregroundStyle(.orange).font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var setUpPage: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header.padding([.horizontal, .top], 20)
             // Grouped forms bring their own 20-point margins.
             HStack(alignment: .top, spacing: -20) {
                 form { machine }
@@ -357,17 +449,30 @@ struct NewMachineView: View {
                 }
                 .padding(.top, -20)
             }
+        }
+        // Ready-made Linux only needs a password; elsewhere the name comes first.
+        .onAppear { focus = model.kind == .linux && model.source == .ready ? .password : .name }
+    }
 
-            HStack {
+    private var buttons: some View {
+        HStack {
+            if model.page == .setUp {
                 Text(hint).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Spacer()
+            }
+            Spacer()
+            if model.page == .choose {
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                Button("Continue") { model.goOn() }.keyboardShortcut(.defaultAction).disabled(!model.canContinue)
+            } else {
+                if model.fromInstaller {
+                    Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                } else {
+                    Button("Back") { model.page = .choose }.keyboardShortcut(.cancelAction).disabled(model.preparing)
+                }
                 Button(model.fromInstaller || (model.kind == .linux && model.source == .ready) ? "Create & Start…" : "Create…", action: create).keyboardShortcut(.defaultAction).disabled(!model.canCreate)
             }
-            .padding([.horizontal, .bottom], 20)
-            .padding(.top, -10)   // the forms above bring a 20-point margin
         }
-        .frame(width: 760)
+        .padding([.horizontal, .bottom], 20)
     }
 
     private func form<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -380,24 +485,35 @@ struct NewMachineView: View {
 
     // MARK: What to create
 
-    private var installerHeader: some View {
+    /// The first page's choice, on top of the second.
+    private var header: some View {
         HStack(spacing: 12) {
-            Group {
-                if model.kind == .macOS {
-                    Image(systemName: "apple.logo").font(.system(size: 30, weight: .light))
-                } else {
-                    DiscIcon().frame(height: 40)
-                }
-            }
-            .frame(width: 40)
+            ChoiceCard.Picture(art: headerArt).frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Install \(model.kind == .macOS ? "macOS" : "Linux") in a new virtual machine")
-                    .font(.headline)
-                Text(model.installMedia?.lastPathComponent ?? "")
-                    .font(.callout).foregroundStyle(.secondary)
+                Text(model.summary).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text(model.summaryDetail).font(.callout).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle)
             }
+            Spacer(minLength: 20)
+            if let warning = model.architectureWarning { warningLabel(warning) }
         }
+    }
+
+    private var headerArt: CardArt {
+        switch model.kind {
+        case .linux where model.source == .ready:
+            return DistroBrand.matching(model.cloudImage.id).map { .logo($0.logo, $0.color) } ?? .symbol("terminal")
+        case .linux: return .disc
+        case .macOS: return .symbol("apple.logo")
+        case .container:
+            return PopularImage.all.first { $0.image == model.image }.map { .logo($0.logo, $0.color) } ?? .symbol("shippingbox")
+        }
+    }
+
+    /// Runs `choose`; a double-click goes on to the next page as well.
+    private func pick(_ choose: () -> Void) {
+        choose()
+        if let e = NSApp.currentEvent, e.type == .leftMouseUp, e.clickCount == 2 { model.goOn() }
     }
 
     @ViewBuilder private var choices: some View {
@@ -418,7 +534,7 @@ struct NewMachineView: View {
                     let brand = DistroBrand.matching(c.id)
                     ChoiceCard(art: brand.map { .logo($0.logo, $0.color) } ?? .symbol("terminal"),
                                title: c.title,
-                               selected: model.source == .ready && chosen) { model.choose(c) }
+                               selected: model.source == .ready && chosen) { pick { model.choose(c) } }
                         .help(c.name)
                 }
                 ChoiceCard(art: .disc, title: "Install from disc",
@@ -431,10 +547,10 @@ struct NewMachineView: View {
                     HStack(spacing: 10) {
                         ForEach(model.desktops) { d in
                             ChoiceCard(art: .desktop(d, on: model.cloudImage), title: d.name,
-                                       selected: model.effectiveDesktop == d, layout: .preview) { model.desktop = d }
+                                       selected: model.effectiveDesktop == d, layout: .preview) { pick { model.desktop = d } }
                         }
                         ChoiceCard(art: .shell(model.cloudImage), title: "Shell only",
-                                   selected: model.effectiveDesktop == nil, layout: .preview) { model.desktop = nil }
+                                   selected: model.effectiveDesktop == nil, layout: .preview) { pick { model.desktop = nil } }
                     }
                 }
             }
@@ -444,13 +560,13 @@ struct NewMachineView: View {
             grid("Image") {
                 ForEach(PopularImage.all) { p in
                     ChoiceCard(art: .logo(p.logo, p.color), title: p.title,
-                               selected: model.image == p.image) { model.choose(p) }
+                               selected: model.image == p.image) { pick { model.choose(p) } }
                         .help(p.image)
                 }
                 ChoiceCard(art: .symbol("shippingbox"), title: "Other image",
                            selected: !PopularImage.all.contains { $0.image == model.image }) {
                     if PopularImage.all.contains(where: { $0.image == model.image }) { model.image = "" }
-                    imageFocused = true
+                    focus = .image
                 }
             }
         }
@@ -478,7 +594,7 @@ struct NewMachineView: View {
 
     private var machine: some View {
         Section("Machine") {
-            TextField("Name", text: $model.name).boxedField("Name")
+            TextField("Name", text: $model.name).focused($focus, equals: .name).boxedField("Name")
             switch model.kind {
             case .linux where model.source == .ready:
                 if model.cloudImage.versions.count > 1 {
@@ -489,19 +605,13 @@ struct NewMachineView: View {
                     LabeledContent("Version", value: model.cloudImage.detail)
                 }
                 TextField("User name", text: $model.user).boxedField("User name")
-                secureRow("Password", $model.password, prompt: "For login and sudo")
+                SecureField("Password", text: $model.password, prompt: Text("For login and sudo"))
+                    .focused($focus, equals: .password).boxedField("Password")
                 secureRow("Verify", $model.confirmPassword, prompt: "Type it again")
                 if let status = model.passwordStatus { passwordRow(status) }
-            case .linux:
-                fileRow(label: "Disc image", placeholder: "\(Host.guestArchitecture) .iso", types: [UTType(filenameExtension: "iso") ?? .diskImage, .diskImage])
-                if let warning = model.architectureWarning {
-                    Label(warning, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange).font(.callout)
-                }
-            case .macOS:
-                fileRow(label: "Restore image", placeholder: "Latest macOS", types: [UTType(filenameExtension: "ipsw") ?? .data])
+            case .linux, .macOS:
+                EmptyView()
             case .container:
-                TextField("Image", text: $model.image, prompt: Text("ubuntu:latest")).focused($imageFocused).boxedField("Image")
                 TextField("Command", text: $model.command, prompt: Text("Image default")).boxedField("Command")
                 TextField("Ports", text: $model.ports, prompt: Text("8080:80, 5432:5432")).boxedField("Ports")
             }

@@ -25,7 +25,6 @@ struct ChoiceCard: View {
     let choose: () -> Void
 
     @State private var hovering = false
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Button(action: choose) {
@@ -47,7 +46,7 @@ struct ChoiceCard: View {
                     .frame(maxWidth: .infinity, minHeight: 42)
                 case .preview:
                     VStack(alignment: .leading, spacing: 6) {
-                        Color.clear.frame(height: 124)
+                        Color.clear.frame(height: 138)
                             .overlay(alignment: cropAnchor) { picture }
                             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         label.padding(.horizontal, 2)
@@ -80,33 +79,43 @@ struct ChoiceCard: View {
             .lineLimit(1).minimumScaleFactor(0.8)
     }
 
-    @ViewBuilder private var picture: some View {
-        switch art {
-        case .logo(let name, let color): logo(name, color)
-        case .symbol(let name): symbol(name)
-        case .disc: DiscIcon()
-        case .desktop(let desktop, let image):
-            if let shot = desktop.preview(on: image) {
-                Image(nsImage: shot).resizable().interpolation(.high).scaledToFill()
-            } else {
-                logo(desktop.logo, NSColor(rgb: desktop.rgb)).frame(height: 48)
+    private var picture: some View { Picture(art: art) }
+}
+
+extension ChoiceCard {
+    /// A card's picture on its own.
+    struct Picture: View {
+        let art: CardArt
+        @Environment(\.colorScheme) private var scheme
+
+        @ViewBuilder var body: some View {
+            switch art {
+            case .logo(let name, let color): logo(name, color)
+            case .symbol(let name): symbol(name)
+            case .disc: DiscIcon()
+            case .desktop(let desktop, let image):
+                if let shot = desktop.preview(on: image) {
+                    Image(nsImage: shot).resizable().interpolation(.high).scaledToFill()
+                } else {
+                    logo(desktop.logo, NSColor(rgb: desktop.rgb)).frame(height: 48)
+                }
+            case .shell(let image): ShellPreview(image: image)
             }
-        case .shell(let image): ShellPreview(image: image)
         }
-    }
 
-    @ViewBuilder private func logo(_ name: String, _ color: NSColor) -> some View {
-        if let img = DistroBrand.logoImage(named: name) {
-            Image(nsImage: img).resizable().interpolation(.high).scaledToFit()
-                .foregroundStyle(Color(nsColor: scheme == .dark ? color.readableOnDark : color))
-        } else {
-            symbol("shippingbox")
+        @ViewBuilder private func logo(_ name: String, _ color: NSColor) -> some View {
+            if let img = DistroBrand.logoImage(named: name) {
+                Image(nsImage: img).resizable().interpolation(.high).scaledToFit()
+                    .foregroundStyle(Color(nsColor: scheme == .dark ? color.readableOnDark : color))
+            } else {
+                symbol("shippingbox")
+            }
         }
-    }
 
-    private func symbol(_ name: String) -> some View {
-        Image(systemName: name).resizable().scaledToFit().fontWeight(.light)
-            .foregroundStyle(.secondary).padding(2)
+        private func symbol(_ name: String) -> some View {
+            Image(systemName: name).resizable().scaledToFit().fontWeight(.light)
+                .foregroundStyle(.secondary).padding(2)
+        }
     }
 }
 
