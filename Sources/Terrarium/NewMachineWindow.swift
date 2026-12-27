@@ -620,7 +620,7 @@ struct NewMachineView: View {
             SecureField("Password", text: $model.password, prompt: Text("For login and sudo"))
                 .focused($focus, equals: .password).boxedField("Password")
             secureRow("Verify", $model.confirmPassword, prompt: "Type it again")
-            if let status = model.passwordStatus { passwordRow(status) }
+            passwordRow(model.passwordStatus)   // always there, so nothing moves when it changes
         }
     }
 
@@ -639,14 +639,15 @@ struct NewMachineView: View {
         }
     }
 
-    private func passwordRow(_ status: NewMachineModel.PasswordStatus) -> some View {
+    private func passwordRow(_ status: NewMachineModel.PasswordStatus?) -> some View {
         let (symbol, color): (String, Color) = switch status {
+        case nil: ("info.circle", .secondary)   // nothing typed yet: just the rule
         case .weak: ("exclamationmark.triangle.fill", .orange)
         case .short, .different: ("xmark.circle.fill", .red)
         case .unconfirmed: ("ellipsis.circle", .secondary)
         case .match: ("checkmark.circle.fill", .green)
         }
-        return Label(status.rawValue, systemImage: symbol).foregroundStyle(color).font(.callout)
+        return Label((status ?? .short).rawValue, systemImage: symbol).foregroundStyle(color).font(.callout)
     }
 
     private func secureRow(_ label: String, _ text: Binding<String>, prompt: String) -> some View {
