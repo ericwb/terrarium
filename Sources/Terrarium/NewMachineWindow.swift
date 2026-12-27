@@ -664,7 +664,9 @@ struct NewMachineView: View {
                     SizePicker(title: "Memory", value: $model.memoryGiB, choices: SizeChoices.memoryGiB(current: model.memoryGiB))
                 }
                 if model.kind != .container {
-                    ResourceCell(icon: .disk, title: "Disk: \(SizeChoices.label(model.diskGiB))") {
+                    ResourceCell(icon: .disk, title: "Disk") {
+                        SizeField(title: "Disk size in GB", value: $model.diskGiB, range: 8...max(8, SizeChoices.driveGiB()))
+                    } control: {
                         SizeSlider(title: "Disk", value: $model.diskGiB,
                                    choices: SizeChoices.diskGiB(current: model.diskGiB, drive: SizeChoices.driveGiB()))
                             .frame(width: 140)

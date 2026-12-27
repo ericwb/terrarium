@@ -22,14 +22,14 @@ enum SizeChoices {
         merge([1, 2, 4, 6, 8, 12, 16, 20, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512], upTo: host, current)
     }
 
-    /// For a slider: steps of 8 GB up to 128, then twice the step each time the size doubles.
+    /// For a slider: steps of 4 GB up to 128, then twice the step each time the size doubles.
     static func diskGiB(current: Int, from minimum: Int = 8, drive: Int) -> [Int] {
-        var sizes = Array(stride(from: 8, through: 128, by: 8)), step = 16
+        var sizes = Array(stride(from: 8, through: 128, by: 4)), step = 8
         while let last = sizes.last, last < drive {
-            sizes += (1...8).map { last + $0 * step }
+            sizes += (1...16).map { last + $0 * step }
             step *= 2
         }
-        return merge(sizes.filter { $0 >= minimum }, upTo: drive, current)
+        return merge([minimum] + sizes.filter { $0 >= minimum }, upTo: drive, current)
     }
 
     static func label(_ gib: Int) -> String {

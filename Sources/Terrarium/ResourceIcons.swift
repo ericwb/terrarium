@@ -21,19 +21,31 @@ enum ResourceIcon: View {
 }
 
 /// A picture, its title and a control, stacked: one cell of the Resources grid.
-struct ResourceCell<Control: View>: View {
+struct ResourceCell<Control: View, Detail: View>: View {
     let icon: ResourceIcon
     let title: String
+    /// Beside the title.
+    @ViewBuilder var detail: Detail
     @ViewBuilder let control: Control
 
     var body: some View {
         VStack(spacing: 4) {
             icon
-            Text(title).lineLimit(1).minimumScaleFactor(0.85)
+            HStack(spacing: 6) {
+                Text(title).lineLimit(1).minimumScaleFactor(0.85)
+                detail
+            }
+            .frame(height: 20)
             control.labelsHidden().fixedSize().frame(height: 24)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
+    }
+}
+
+extension ResourceCell where Detail == EmptyView {
+    init(icon: ResourceIcon, title: String, @ViewBuilder control: () -> Control) {
+        self.init(icon: icon, title: title, detail: { EmptyView() }, control: control)
     }
 }
 

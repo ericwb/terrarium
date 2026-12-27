@@ -272,9 +272,9 @@ struct SettingsView: View {
             LabeledContent("Size") {
                 HStack(spacing: 12) {
                     SizeSlider(title: "Size", value: $model.diskGiB,
-                               choices: SizeChoices.diskGiB(current: model.minDiskGiB, from: model.minDiskGiB, drive: model.driveGiB))
+                               choices: SizeChoices.diskGiB(current: model.diskGiB, from: model.minDiskGiB, drive: model.driveGiB))
                         .frame(width: 180)
-                    Text(SizeChoices.label(model.diskGiB)).monospacedDigit().frame(minWidth: 60, alignment: .trailing)
+                    SizeField(title: "Size in GB", value: $model.diskGiB, range: model.minDiskGiB...max(model.minDiskGiB, model.driveGiB))
                 }
             }
             if model.diskGiB > model.minDiskGiB {

@@ -53,3 +53,34 @@ struct SizeSlider: View {
             }
     }
 }
+
+/// A size in GB to type. It takes effect while typing, limited to `range`.
+struct SizeField: View {
+    let title: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    /// The size meant by what's typed; nil when there's no number yet.
+    static func size(_ text: String, in range: ClosedRange<Int>) -> Int? {
+        let digits = text.filter(\.isNumber)
+        guard !digits.isEmpty else { return nil }
+        return min(max(Int(digits) ?? range.upperBound, range.lowerBound), range.upperBound)
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            TextField(title, text: $text)
+                .labelsHidden().textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
+                .frame(width: 52)
+                .focused($focused)
+            Text("GB")
+        }
+        .onAppear { text = String(value) }
+        .onChange(of: text) { if let n = Self.size(text, in: range), n != value { value = n } }
+        // Moved by the slider. While typing "2" of "20" the text stays as it is.
+        .onChange(of: value) { if Self.size(text, in: range) != value { text = String(value) } }
+        .onChange(of: focused) { if !focused { text = String(value) } }
+    }
+}
