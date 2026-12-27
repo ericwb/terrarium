@@ -664,9 +664,11 @@ struct NewMachineView: View {
                     SizePicker(title: "Memory", value: $model.memoryGiB, choices: SizeChoices.memoryGiB(current: model.memoryGiB))
                 }
                 if model.kind != .container {
-                    ResourceCell(icon: .disk, title: "Disk") {
-                        SizePicker(title: "Disk", value: $model.diskGiB,
+                    ResourceCell(icon: .disk, title: "Disk: \(SizeChoices.label(model.diskGiB))") {
+                        SizeSlider(title: "Disk", value: $model.diskGiB,
                                    choices: SizeChoices.diskGiB(current: model.diskGiB, drive: SizeChoices.driveGiB()))
+                            .frame(width: 140)
+                            .help("The most it can hold. It takes up room on your Mac only as it fills.")
                     }
                 }
                 let share = model.kind == .container ? "Mount home at /host" : "Share my home folder"
