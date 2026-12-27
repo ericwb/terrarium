@@ -634,15 +634,26 @@ struct NewMachineView: View {
 
     private var resources: some View {
         Section("Resources") {
-            SizePicker(title: "CPUs", icon: .cpus, value: $model.cpus, choices: SizeChoices.cpus(current: model.cpus)) { "\($0)" }
-            SizePicker(title: "Memory", icon: .memory, value: $model.memoryGiB, choices: SizeChoices.memoryGiB(current: model.memoryGiB))
-            if model.kind == .container {
-                Toggle(isOn: $model.shareHome) { RowIcon.home.label("Mount my home folder at /host") }
-            } else {
-                SizePicker(title: "Disk", icon: .disk, value: $model.diskGiB,
-                           choices: SizeChoices.diskGiB(current: model.diskGiB, drive: SizeChoices.driveGiB()))
-                Toggle(isOn: $model.shareHome) { RowIcon.home.label("Share my home folder") }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: model.kind == .container ? 3 : 2), spacing: 12) {
+                ResourceCell(icon: .cpus, title: "CPUs") {
+                    SizePicker(title: "CPUs", value: $model.cpus, choices: SizeChoices.cpus(current: model.cpus)) { "\($0)" }
+                }
+                ResourceCell(icon: .memory, title: "Memory") {
+                    SizePicker(title: "Memory", value: $model.memoryGiB, choices: SizeChoices.memoryGiB(current: model.memoryGiB))
+                }
+                if model.kind != .container {
+                    ResourceCell(icon: .disk, title: "Disk") {
+                        SizePicker(title: "Disk", value: $model.diskGiB,
+                                   choices: SizeChoices.diskGiB(current: model.diskGiB, drive: SizeChoices.driveGiB()))
+                    }
+                }
+                let share = model.kind == .container ? "Home at /host" : "Share my home folder"
+                ResourceCell(icon: .home, title: share) {
+                    Toggle(share, isOn: $model.shareHome).toggleStyle(.switch).controlSize(.small)
+                        .help(model.kind == .container ? "Mounts your home folder at /host" : "Lets the machine use your home folder")
+                }
             }
+            .padding(.vertical, 4)
         }
     }
 
