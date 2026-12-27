@@ -269,8 +269,14 @@ struct SettingsView: View {
 
     @ViewBuilder private var storage: some View {
         Section("Disk") {
-            SizePicker(title: "Size", value: $model.diskGiB,
-                       choices: SizeChoices.diskGiB(current: model.minDiskGiB, from: model.minDiskGiB, drive: model.driveGiB))
+            let sizes = SizeChoices.diskGiB(current: model.diskGiB, from: model.minDiskGiB, drive: model.driveGiB)
+            LabeledContent("Size") {
+                HStack(spacing: 12) {
+                    SizeSlider(title: "Size", value: $model.diskGiB, choices: sizes)
+                        .frame(width: 180)
+                    SizeField(title: "Size in GB", value: $model.diskGiB, range: model.minDiskGiB...max(model.minDiskGiB, model.driveGiB), choices: sizes)
+                }
+            }
             if model.diskGiB > model.minDiskGiB {
                 note("The disk grows when the machine next starts. Then grow the partition inside the guest, e.g. with GNOME Disks or `growpart` and `resize2fs`.")
             } else {
