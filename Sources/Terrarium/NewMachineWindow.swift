@@ -58,7 +58,6 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
 
     private func create(_ m: NewMachineModel, at url: URL, in window: NSWindow) async {
         do {
-            let config = m.config()
             let hostname = CloudInit.hostname(for: url.deletingPathExtension().lastPathComponent)
             // A runner needs its registration token before the seed is written.
             var runner: GitHubRunner.Setup?
@@ -68,18 +67,7 @@ final class NewMachineWindowController: NSWindowController, NSWindowDelegate {
                 runner = try await GitHubRunner.prepare(target: target, labels: GitHubRunner.labels(m.runnerLabels),
                                                         name: hostname, token: m.runnerToken)
             }
-            let bundle = try MachineBundle.create(at: url, config: config)
-            if config.cloudImage != nil {
-                var seed = CloudInit(family: m.cloudImage.family, user: m.user, password: m.password,
-                                     hostname: hostname, instanceID: config.id)
-                seed.runner = runner
-                seed.desktopScript = m.effectiveDesktop?.script(for: m.cloudImage)
-                try seed.writeSeed(to: bundle.file("seed.iso"))
-            }
-            // Give the new file a placeholder icon until it has a screen to show.
-            let icon = PreviewTileView.render(image: nil, kind: config.kind, brand: DistroBrand.of(config), state: nil, size: 512)
-            NSWorkspace.shared.setIcon(icon, forFile: url.path, options: [])
-            QuickLookCard.write(for: bundle)
+            try MachineCreator.create(m, at: url, runner: runner)
             self.window?.delegate = nil
             self.close()
             self.onCreated(url)

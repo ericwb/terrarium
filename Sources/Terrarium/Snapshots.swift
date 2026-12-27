@@ -46,10 +46,11 @@ struct SnapshotStore {
     /// Makes the snapshot's folder, for the machine's memory to be saved in.
     func begin(_ s: Snapshot) throws { try fm.createDirectory(at: folder(of: s.id), withIntermediateDirectories: true) }
 
-    /// Copies the disk and settings, then marks the snapshot complete.
-    func finish(_ s: Snapshot, config: MachineConfig) throws {
+    /// Copies the disk and settings, then marks the snapshot complete. `withSavedMemory`:
+    /// also what a suspended machine will resume from.
+    func finish(_ s: Snapshot, config: MachineConfig, withSavedMemory: Bool = false) throws {
         let dir = folder(of: s.id)
-        for name in Self.kept {
+        for name in Self.kept + (withSavedMemory ? Self.memory : []) {
             let source = machine.appendingPathComponent(name)
             guard fm.fileExists(atPath: source.path) else { continue }
             let h = try FileHandle(forUpdating: source)

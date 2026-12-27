@@ -20,12 +20,17 @@ enum TerminalLogin {
             .appendingPathComponent("Terrarium/known_hosts")
     }
 
-    static func script(user: String, ip: String, machineID: String, keys: [String], knownHosts: String) -> String {
-        func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
+    /// What to pass to ssh.
+    static func arguments(user: String, ip: String, machineID: String, keys: [String], knownHosts: String) -> [String] {
         var args = ["-o", "HostKeyAlias=terrarium-\(machineID)", "-o", "UserKnownHostsFile=\"\(knownHosts)\"",
                     "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=10"]
         for key in keys { args += ["-i", key] }
-        args += ["-l", user, ip]
+        return args + ["-l", user, ip]
+    }
+
+    static func script(user: String, ip: String, machineID: String, keys: [String], knownHosts: String) -> String {
+        func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
+        let args = arguments(user: user, ip: ip, machineID: machineID, keys: keys, knownHosts: knownHosts)
         return """
         #!/bin/sh
         rm -f "$0"

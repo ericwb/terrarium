@@ -174,13 +174,31 @@ terrarium start <machine> [--wait]  start it; --wait prints its IP once it's on 
 terrarium stop <machine> [--force]  shut down (power button); --force stops it at once
 terrarium suspend <machine>         save its memory and quit, like quitting the app
 terrarium ip <machine>              its address on the shared network
+terrarium ssh <machine> [command]   log in with your SSH key, or run a command
+
+terrarium new --list                the ready-made Linux systems
+terrarium new debian --name Web --cpus 4 --memory 8 --wait
+terrarium new ubuntu --desktop gnome --start
+terrarium new --container nginx:latest --ports 8080:80 --start
+
+terrarium snapshot take <machine> [name]
+terrarium snapshot list <machine>
+terrarium snapshot restore <machine> <snapshot> [--discard-current]
+terrarium snapshot delete <machine> <snapshot>
 ```
+
+`new` puts the machine in `~/Machines`, with the New Machine window's defaults
+for anything you leave out. It asks for the password; scripts can pipe it in with
+`--password-stdin`. `ssh` finds the account of ready-made Linux by itself; for others,
+name it: `terrarium ssh --user sam <machine>`. `snapshot` works on running,
+suspended and shut-down VMs, and `restore` saves the present first unless told not to.
 
 `<machine>` is a name from `terrarium list` (any case) or a path to a `.terra`
 file. Each machine still opens in its own window and Dock icon; `stop` and
 `suspend` act on that window's machine and wait for it to finish. Exit codes:
 0 done, 1 error, 2 timed out (for example a guest ignoring the power button),
-64 usage. For example, `ssh "$(whoami)@$(terrarium start Debian --wait)"`.
+64 usage. `ssh` exits with
+the command's own code. For example, `terrarium start Debian --wait && terrarium ssh Debian`.
 
 ## Bundle layout
 

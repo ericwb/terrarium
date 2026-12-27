@@ -25,12 +25,12 @@ enum RemoteAction: String {
     }
 }
 
-/// `terrarium list | start | stop | suspend | ip | help`: the app's executable
+/// `terrarium list | new | start | stop | suspend | ip | ssh | snapshot | help`: the app's executable
 /// doubles as a command-line tool (Terrarium ▸ Install Command Line Tool… links
 /// it into /usr/local/bin). Machines are found in ~/Machines and by Spotlight.
 @MainActor
 enum TerrariumCLI {
-    static let commands: Set<String> = ["list", "ls", "start", "stop", "suspend", "ip", "help", "--help", "-h"]
+    static let commands: Set<String> = ["list", "ls", "start", "stop", "suspend", "ip", "ssh", "new", "snapshot", "help", "--help", "-h"]
 
     /// Runs a command and returns its exit code, or nil to start the app normally.
     static func run(_ args: [String]) -> Int32? {
@@ -47,6 +47,9 @@ enum TerrariumCLI {
             case "stop": return try stop(rest)
             case "suspend": return try control(.suspend, rest, timeout: 120)
             case "ip": return try ip(rest)
+            case "ssh": return try ssh(rest)
+            case "new": return try new(rest)
+            case "snapshot": return try snapshot(rest)
             case "help", "--help", "-h": print(usage); return 0
             default:
                 err("terrarium: unknown command “\(command)”.\n\n\(usage)")
@@ -74,9 +77,29 @@ enum TerrariumCLI {
       suspend <machine>           Save its memory and quit (Apple silicon VMs;
                                   others shut down), like quitting Terrarium
       ip <machine>                Its IP address on the shared network
+      ssh [--user <name>] <machine> [command…]
+                                  Log in with your SSH key, or run a command.
+                                  --user: for machines you installed yourself
+
+      new <system> [options]      Create a ready-made Linux machine in ~/Machines.
+                                  Asks for a password. `new --list`: the systems
+        --name <name>             --user <name>
+        --desktop kde|gnome       --cpus <n>  --memory <GB>  --disk <GB>
+        --share-home              --password-stdin
+        --start, --wait           Start it too, as `start` does
+      new --container <image> [--ports 8080:80] [--command "…"]
+                                  Create a container; also takes --name, --cpus,
+                                  --memory, --share-home, --start
+
+      snapshot take <machine> [name]
+      snapshot list <machine>
+      snapshot restore <machine> <snapshot> [--discard-current]
+                                  Go back. Saves the present as a snapshot first,
+                                  unless --discard-current
+      snapshot delete <machine> <snapshot>
 
     <machine> is a name from `terrarium list` (any case) or a path to a .terra file.
-    Example: ssh "$(whoami)@$(terrarium ip 'Debian 13')"
+    Example: terrarium ssh "Debian 13" uname -a
     """
 
     struct CLIError: Error {
@@ -109,7 +132,7 @@ enum TerrariumCLI {
         return 0
     }
 
-    private static func start(_ args: [String]) throws -> Int32 {
+    static func start(_ args: [String]) throws -> Int32 {
         let m = try machine(named: args)
         // --wait wants the guest's own DHCP request, not a lease left from last time.
         // A resumed machine doesn't ask again: its network is already up.
@@ -250,7 +273,7 @@ enum TerrariumCLI {
     }
 
     /// The machine's address on the shared network while it runs.
-    private static func address(of m: MachineBundle) -> String? {
+    static func address(of m: MachineBundle) -> String? {
         guard m.config.kind != .container, m.runningOwnerPID() != nil,
               NetworkMode(m.config.network) == .shared else { return nil }
         return Networking.ipAddress(forMAC: m.config.macAddress)
@@ -291,7 +314,7 @@ enum TerrariumCLI {
         return condition()
     }
 
-    private static func err(_ s: String) { FileHandle.standardError.write(Data((s + "\n").utf8)) }
+    static func err(_ s: String) { FileHandle.standardError.write(Data((s + "\n").utf8)) }
 
     // MARK: Installing the tool
 

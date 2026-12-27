@@ -635,43 +635,65 @@ final class VMSession: NSObject, MachineSession, VZVirtualMachineDelegate, NSWin
         }
     }
 
-    func takeSnapshot(named name: String) {
-        snapshotWorking("Taking snapshot…") {
+    /// For `terrarium snapshot`: errors go to `done` rather than on screen.
+    func perform(_ r: SnapshotRequest, done: @escaping (Error?) -> Void) {
+        if let problem = bundle.snapshotProblem { done(VMError(problem)); return }
+        switch r.action {
+        case .take: takeSnapshot(named: r.name ?? "Snapshot", done: done)
+        case .goBack:
+            guard let s = snapshots.all().first(where: { $0.id == r.snapshot }) else { done(VMError("That snapshot is gone.")); return }
+            goBack(to: s, savingCurrent: r.savingCurrent, done: done)
+        }
+    }
+
+    func takeSnapshot(named name: String, done: ((Error?) -> Void)? = nil) {
+        snapshotWorking("Taking snapshot…", done: done) {
             try await self.saveSnapshot(named: name)
             if self.vm?.state == .stopped { await self.boot() }
         }
     }
 
-    func goBack(to s: Snapshot, savingCurrent: Bool) {
-        snapshotWorking("Going back…") {
+    func goBack(to s: Snapshot, savingCurrent: Bool, done: ((Error?) -> Void)? = nil) {
+        snapshotWorking("Going back…", done: done) {
             if savingCurrent { try await self.saveSnapshot(named: "Before going back to \(s.name)", resume: false) }
             self.restarting = true
             defer { self.restarting = false }
             self.showProgress("Going back to “\(s.name)”…")
             if let vm = self.vm, vm.state != .stopped { try await vm.stop() }
             let store = self.snapshots, current = self.bundle.config
+            var failure: Error?
             do {
                 self.bundle.config = try await Task.detached { try store.restore(s, current: current) }.value
                 Log.info("\(self.bundle.displayName): went back to snapshot \(s.name)")
             } catch {
                 // Nothing was replaced, or boot() completes it: start whatever is there.
-                NSAlert(error: error).beginSheetModal(for: self.window) { _ in }
+                failure = error
             }
             self.fitWindowToDisplay()
             await self.boot()
+            if let failure { throw failure }
         }
     }
 
-    private func snapshotWorking(_ title: String, _ work: @escaping @MainActor () async throws -> Void) {
-        guard snapshotWork == nil, let vm, vm.state == .running || vm.state == .paused else { return }
+    private func snapshotWorking(_ title: String, done: ((Error?) -> Void)?, _ work: @escaping @MainActor () async throws -> Void) {
+        guard !quitting, !restarting, snapshotWork == nil, let vm, vm.state == .running || vm.state == .paused else {
+            done?(VMError("\(bundle.displayName) is busy. Try again in a moment."))
+            return
+        }
         window.subtitle = title
         snapshotWork = Task {
+            var failure: Error?
             do { try await work() } catch {
                 Log.info("\(bundle.displayName): snapshot failed: \(error)")
-                NSAlert(error: error).beginSheetModal(for: window) { _ in }
+                if done == nil { NSAlert(error: error).beginSheetModal(for: window) { _ in } }
+                failure = error
             }
             snapshotWork = nil
             window.subtitle = self.vm?.state == .paused ? "Paused" : ""
+            if failure == nil, self.vm?.state != .running, self.vm?.state != .paused {
+                failure = VMError("\(bundle.displayName) didn’t start again. See its window.")
+            }
+            done?(failure)
         }
     }
 
