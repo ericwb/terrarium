@@ -634,14 +634,14 @@ struct NewMachineView: View {
 
     private var resources: some View {
         Section("Resources") {
-            SizePicker(title: "CPUs", value: $model.cpus, choices: SizeChoices.cpus(current: model.cpus)) { "\($0)" }
-            SizePicker(title: "Memory", value: $model.memoryGiB, choices: SizeChoices.memoryGiB(current: model.memoryGiB))
+            SizePicker(title: "CPUs", icon: .cpus, value: $model.cpus, choices: SizeChoices.cpus(current: model.cpus)) { "\($0)" }
+            SizePicker(title: "Memory", icon: .memory, value: $model.memoryGiB, choices: SizeChoices.memoryGiB(current: model.memoryGiB))
             if model.kind == .container {
-                Toggle("Mount my home folder at /host", isOn: $model.shareHome)
+                Toggle(isOn: $model.shareHome) { RowIcon.home.label("Mount my home folder at /host") }
             } else {
-                SizePicker(title: "Disk", value: $model.diskGiB,
+                SizePicker(title: "Disk", icon: .disk, value: $model.diskGiB,
                            choices: SizeChoices.diskGiB(current: model.diskGiB, drive: SizeChoices.driveGiB()))
-                Toggle("Share my home folder", isOn: $model.shareHome)
+                Toggle(isOn: $model.shareHome) { RowIcon.home.label("Share my home folder") }
             }
         }
     }
