@@ -113,7 +113,7 @@ final class NewMachineModel: ObservableObject {
     var summaryDetail: String {
         switch kind {
         case .linux where source == .ready:
-            return isRunner ? "Runs GitHub Actions jobs" : desktops.isEmpty || effectiveDesktop != nil ? "Linux virtual machine" : "Linux virtual machine, shell only"
+            return isRunner ? "Runs GitHub Actions jobs on \(cloudImage.detail)" : desktops.isEmpty || effectiveDesktop != nil ? "Linux virtual machine" : "Linux virtual machine, shell only"
         case .linux: return installMedia?.lastPathComponent ?? ""
         case .macOS: return installMedia?.lastPathComponent ?? "Latest version"
         case .container: return image
@@ -428,30 +428,33 @@ struct NewMachineView: View {
     private var setUpPage: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding([.horizontal, .top], 20)
-            // Grouped forms bring their own 20-point margins.
-            HStack(alignment: .top, spacing: -20) {
-                form { machine }
-                form { resources }
-            }
-            if model.isRunner {
-                HStack(alignment: .top, spacing: -20) {
-                    form {
-                        Section("GitHub") {
-                            TextField("Register with", text: $model.runnerTarget, prompt: Text("owner/repo or organization")).boxedField("Register with")
-                            TextField("Labels", text: $model.runnerLabels, prompt: Text("terrarium")).boxedField("Labels")
-                        }
-                    }
-                    form {
-                        Section("Registration Token") {
-                            secureRow("Token", $model.runnerToken, prompt: "Optional: gets one with gh")
-                        }
-                    }
+            switch model.kind {
+            case .linux where model.source == .ready:
+                columns {
+                    machine
+                    if model.isRunner { runner }
+                } right: { account }
+            case .linux, .macOS:
+                VStack(alignment: .leading, spacing: 8) {
+                    heading("Machine")
+                    bar { nameField(width: 300) }
                 }
-                .padding(.top, -20)
+                .padding(20)
+            case .container:
+                columns { machine } right: { containerOptions }
             }
+            resources.padding(.horizontal, 20)
         }
         // Ready-made Linux only needs a password; elsewhere the name comes first.
         .onAppear { focus = model.kind == .linux && model.source == .ready ? .password : .name }
+    }
+
+    /// Two forms side by side. Grouped forms bring their own 20-point margins.
+    private func columns<L: View, R: View>(@ViewBuilder _ left: () -> L, @ViewBuilder right: () -> R) -> some View {
+        HStack(alignment: .top, spacing: -20) {
+            form(left)
+            form(right)
+        }
     }
 
     private var buttons: some View {
@@ -592,11 +595,14 @@ struct NewMachineView: View {
 
     // MARK: Its settings
 
+    private func nameField(width: CGFloat = 200) -> some View {
+        TextField("Name", text: $model.name).focused($focus, equals: .name).boxedField("Name", width: width)
+    }
+
     private var machine: some View {
         Section("Machine") {
-            TextField("Name", text: $model.name).focused($focus, equals: .name).boxedField("Name")
-            switch model.kind {
-            case .linux where model.source == .ready:
+            nameField()
+            if model.kind == .linux, !model.isRunner {   // the runner's is in the header
                 if model.cloudImage.versions.count > 1 {
                     Picker("Version", selection: $model.cloudImage) {
                         ForEach(model.cloudImage.versions) { Text($0.detail).tag($0) }
@@ -604,17 +610,32 @@ struct NewMachineView: View {
                 } else {
                     LabeledContent("Version", value: model.cloudImage.detail)
                 }
-                TextField("User name", text: $model.user).boxedField("User name")
-                SecureField("Password", text: $model.password, prompt: Text("For login and sudo"))
-                    .focused($focus, equals: .password).boxedField("Password")
-                secureRow("Verify", $model.confirmPassword, prompt: "Type it again")
-                if let status = model.passwordStatus { passwordRow(status) }
-            case .linux, .macOS:
-                EmptyView()
-            case .container:
-                TextField("Command", text: $model.command, prompt: Text("Image default")).boxedField("Command")
-                TextField("Ports", text: $model.ports, prompt: Text("8080:80, 5432:5432")).boxedField("Ports")
             }
+        }
+    }
+
+    private var account: some View {
+        Section("Account") {
+            TextField("User name", text: $model.user).boxedField("User name")
+            SecureField("Password", text: $model.password, prompt: Text("For login and sudo"))
+                .focused($focus, equals: .password).boxedField("Password")
+            secureRow("Verify", $model.confirmPassword, prompt: "Type it again")
+            if let status = model.passwordStatus { passwordRow(status) }
+        }
+    }
+
+    private var runner: some View {
+        Section("GitHub") {
+            TextField("Register with", text: $model.runnerTarget, prompt: Text("owner/repo or organization")).boxedField("Register with")
+            TextField("Labels", text: $model.runnerLabels, prompt: Text("terrarium")).boxedField("Labels")
+            secureRow("Token", $model.runnerToken, prompt: "Optional: gets one with gh")
+        }
+    }
+
+    private var containerOptions: some View {
+        Section("Container") {
+            TextField("Command", text: $model.command, prompt: Text("Image default")).boxedField("Command")
+            TextField("Ports", text: $model.ports, prompt: Text("8080:80, 5432:5432")).boxedField("Ports")
         }
     }
 
@@ -633,8 +654,9 @@ struct NewMachineView: View {
     }
 
     private var resources: some View {
-        Section("Resources") {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: model.kind == .container ? 3 : 2), spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
+            heading("Resources")
+            HStack(alignment: .top, spacing: 8) {
                 ResourceCell(icon: .cpus, title: "CPUs") {
                     SizePicker(title: "CPUs", value: $model.cpus, choices: SizeChoices.cpus(current: model.cpus)) { "\($0)" }
                 }
@@ -647,13 +669,14 @@ struct NewMachineView: View {
                                    choices: SizeChoices.diskGiB(current: model.diskGiB, drive: SizeChoices.driveGiB()))
                     }
                 }
-                let share = model.kind == .container ? "Home at /host" : "Share my home folder"
+                let share = model.kind == .container ? "Mount home at /host" : "Share my home folder"
                 ResourceCell(icon: .home, title: share) {
                     Toggle(share, isOn: $model.shareHome).toggleStyle(.switch).controlSize(.small)
                         .help(model.kind == .container ? "Mounts your home folder at /host" : "Lets the machine use your home folder")
                 }
             }
-            .padding(.vertical, 4)
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.04)))
         }
     }
 
