@@ -269,12 +269,12 @@ struct SettingsView: View {
 
     @ViewBuilder private var storage: some View {
         Section("Disk") {
+            let sizes = SizeChoices.diskGiB(current: model.diskGiB, from: model.minDiskGiB, drive: model.driveGiB)
             LabeledContent("Size") {
                 HStack(spacing: 12) {
-                    SizeSlider(title: "Size", value: $model.diskGiB,
-                               choices: SizeChoices.diskGiB(current: model.diskGiB, from: model.minDiskGiB, drive: model.driveGiB))
+                    SizeSlider(title: "Size", value: $model.diskGiB, choices: sizes)
                         .frame(width: 180)
-                    SizeField(title: "Size in GB", value: $model.diskGiB, range: model.minDiskGiB...max(model.minDiskGiB, model.driveGiB))
+                    SizeField(title: "Size in GB", value: $model.diskGiB, range: model.minDiskGiB...max(model.minDiskGiB, model.driveGiB), choices: sizes)
                 }
             }
             if model.diskGiB > model.minDiskGiB {

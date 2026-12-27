@@ -664,11 +664,11 @@ struct NewMachineView: View {
                     SizePicker(title: "Memory", value: $model.memoryGiB, choices: SizeChoices.memoryGiB(current: model.memoryGiB))
                 }
                 if model.kind != .container {
+                    let sizes = SizeChoices.diskGiB(current: model.diskGiB, drive: SizeChoices.driveGiB())
                     ResourceCell(icon: .disk, title: "Disk") {
-                        SizeField(title: "Disk size in GB", value: $model.diskGiB, range: 8...max(8, SizeChoices.driveGiB()))
+                        SizeField(title: "Disk size in GB", value: $model.diskGiB, range: 8...max(8, SizeChoices.driveGiB()), choices: sizes)
                     } control: {
-                        SizeSlider(title: "Disk", value: $model.diskGiB,
-                                   choices: SizeChoices.diskGiB(current: model.diskGiB, drive: SizeChoices.driveGiB()))
+                        SizeSlider(title: "Disk", value: $model.diskGiB, choices: sizes)
                             .frame(width: 140)
                             .help("The most it can hold. It takes up room on your Mac only as it fills.")
                     }

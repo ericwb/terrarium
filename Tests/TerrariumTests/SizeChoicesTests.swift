@@ -38,6 +38,13 @@ import Testing
         #expect(SizeField.size("", in: 8...460) == nil)
     }
 
+    @Test func arrowKeysStepThroughChoices() {
+        #expect(SizeSlider.neighbor(of: 16, up: true, in: [8, 16, 24]) == 24)
+        #expect(SizeSlider.neighbor(of: 21, up: false, in: [8, 16, 24]) == 16, "typed in between")
+        #expect(SizeSlider.neighbor(of: 24, up: true, in: [8, 16, 24]) == 24)
+        #expect(SizeSlider.neighbor(of: 8, up: false, in: [8, 16, 24]) == 8)
+    }
+
     @Test func sliderStopsAtChoices() {
         #expect(SizeSlider.choice(at: 1.4, in: [8, 16, 24]) == 16)
         #expect(SizeSlider.choice(at: 9, in: [8, 16, 24]) == 24)
