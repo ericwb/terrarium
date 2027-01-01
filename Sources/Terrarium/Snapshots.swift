@@ -41,6 +41,17 @@ struct SnapshotStore {
         fm.fileExists(atPath: folder(of: s.id).appendingPathComponent("state.vzsave").path)
     }
 
+    /// Check the actual copy before publishing a snapshot or changing the live VM.
+    /// Optional firmware and memory may be absent, but the disk must always be there.
+    private func requireDisk(in directory: URL) throws {
+        let disk = directory.appendingPathComponent("disk.img")
+        let attributes = try fm.attributesOfItem(atPath: disk.path)
+        guard attributes[.type] as? FileAttributeType == .typeRegular,
+              (attributes[.size] as? NSNumber)?.uint64Value ?? 0 > 0 else {
+            throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: disk.path])
+        }
+    }
+
     // MARK: Taking
 
     /// Makes the snapshot's folder, for the machine's memory to be saved in.
@@ -58,6 +69,7 @@ struct SnapshotStore {
             try h.close()
             try fm.copyItem(at: source, to: dir.appendingPathComponent(name))
         }
+        try requireDisk(in: dir)
         try JSONEncoder().encode(config).write(to: dir.appendingPathComponent("config.json"))
         try JSONEncoder().encode(s).write(to: dir.appendingPathComponent("snapshot.json"), options: .atomic)
     }
@@ -84,6 +96,7 @@ struct SnapshotStore {
             for name in Self.kept + Self.memory where fm.fileExists(atPath: dir.appendingPathComponent(name).path) {
                 try fm.copyItem(at: dir.appendingPathComponent(name), to: staging.appendingPathComponent(name))
             }
+            try requireDisk(in: staging)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             try encoder.encode(config).write(to: staging.appendingPathComponent("config.json"))
