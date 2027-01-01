@@ -52,6 +52,35 @@ import Testing
         #expect(text(url, "state.vzsave") == nil && text(url, "state.json") == nil)
     }
 
+    @Test func incompleteSnapshotLeavesTheLiveMachineUntouched() throws {
+        let (url, store, c) = try machine(); defer { try? fm.removeItem(at: url) }
+        let s = try take(store, "Before", c, memory: "old memory")
+        let disk = store.folder(of: s.id).appendingPathComponent("disk.img")
+        try fm.removeItem(at: disk)
+        try put("new disk", url, "disk.img"); try put("new vars", url, "efi.vars")
+        try put("new memory", url, "state.vzsave"); try put("new state", url, "state.json")
+        var current = c
+        current.cpus = 8
+        try JSONEncoder().encode(current).write(to: url.appendingPathComponent("config.json"))
+
+        #expect(throws: (any Error).self) { try store.restore(s, current: current) }
+        #expect(text(url, "disk.img") == "new disk")
+        #expect(text(url, "efi.vars") == "new vars")
+        #expect(text(url, "state.vzsave") == "new memory")
+        #expect(text(url, "state.json") == "new state")
+        #expect(try MachineBundle(url: url).config.cpus == 8)
+        #expect(!fm.fileExists(atPath: url.appendingPathComponent("restoring").path))
+    }
+
+    @Test func cannotPublishASnapshotWithoutAUsableDisk() throws {
+        let (url, store, c) = try machine(); defer { try? fm.removeItem(at: url) }
+        try fm.removeItem(at: url.appendingPathComponent("disk.img"))
+        #expect(throws: (any Error).self) { try take(store, "Missing", c) }
+        try put("", url, "disk.img")
+        #expect(throws: (any Error).self) { try take(store, "Empty", c) }
+        #expect(store.all().isEmpty)
+    }
+
     @Test func finishesAnInterruptedRestore() throws {
         let (url, store, _) = try machine(); defer { try? fm.removeItem(at: url) }
         let staging = url.appendingPathComponent("restoring")
